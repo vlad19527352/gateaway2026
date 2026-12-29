@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Model Gateway — как устроен проект</title>
+<style>
+  :root {
+    --bg: #16233a;
+    --panel: #1d2d47;
+    --panel-2: #243654;
+    --border: #3a4f74;
+    --text: #e8eef7;
+    --muted: #a3b3c9;
+    --accent: #38bdf8;
+    --accent-2: #818cf8;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --code-bg: #121d31;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    line-height: 1.5;
+  }
+  a { color: var(--accent); }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 32px 20px 64px; }
+
+  header.hero {
+    padding: 28px 0 8px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 28px;
+  }
+  .hero h1 {
+    margin: 0 0 6px;
+    font-size: 34px;
+    letter-spacing: -0.5px;
+  }
+  .hero h1 span { color: var(--accent); }
+  .hero p { margin: 0; color: var(--muted); max-width: 820px; }
+
+  h2 {
+    font-size: 22px;
+    margin: 40px 0 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  h2::before {
+    content: "";
+    width: 4px; height: 22px;
+    background: var(--accent);
+    border-radius: 2px;
+    display: inline-block;
+  }
+  h3 { font-size: 16px; margin: 18px 0 8px; color: #cbd5e1; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 18px;
+  }
+  .card .num {
+    color: var(--accent);
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .card h4 { margin: 4px 0 6px; font-size: 15px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14px; }
+
+  /* ---------- Интерактивная схема ---------- */
+  .diagram-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 980px) {
+    .diagram-layout { grid-template-columns: 1fr; }
+    .detail-panel { position: static !important; }
+  }
+
+  .diagram {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 16px;
+  }
+  .row {
+    display: flex;
+    justify-content: center;
+    align-items: stretch;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .arrow {
+    text-align: center;
+    color: #475569;
+    font-size: 20px;
+    line-height: 1;
+    padding: 6px 0;
+    user-select: none;
+  }
+  .node {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    min-width: 150px;
+    cursor: pointer;
+    transition: border-color 0.15s, transform 0.15s, background 0.15s;
+    outline: none;
+  }
+  .node:hover, .node:focus, .node.active {
+    border-color: var(--accent);
+    background: #2c4166;
+    transform: translateY(-1px);
+  }
+  .node .n-title { font-size: 14px; font-weight: 600; }
+  .node .n-file { font-size: 11.5px; color: var(--muted); font-family: Consolas, monospace; margin-top: 2px; }
+  .node.small { min-width: 130px; }
+  .node.entry { border-color: #0ea5e9; }
+  .node.entry .n-title { color: #7dd3fc; }
+  .node.provider-openai { border-left: 3px solid var(--green); }
+  .node.provider-anthropic { border-left: 3px solid var(--amber); }
+  .node.external { border-style: dashed; }
+  .node.aux { border-left: 3px solid var(--accent-2); }
+
+  .row-label {
+    text-align: center;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #64748b;
+    margin: 2px 0 6px;
+  }
+
+  .detail-panel {
+    position: sticky;
+    top: 16px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px 18px;
+    min-height: 300px;
+  }
+  .detail-panel .d-kicker {
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .detail-panel h3 { margin: 4px 0 2px; font-size: 19px; color: #f1f5f9; }
+  .detail-panel .d-file { font-family: Consolas, monospace; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  .detail-panel .d-desc { font-size: 14px; color: #cbd5e1; margin: 0 0 12px; }
+  pre.code {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    overflow: auto;
+    max-height: 420px;
+    margin: 0;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: #c7d2fe;
+    white-space: pre;
+    tab-size: 4;
+  }
+  .hint { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+
+  /* ---------- Дерево файлов ---------- */
+  .tree {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 18px;
+    font-family: Consolas, monospace;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: #cbd5e1;
+    overflow: auto;
+  }
+  .tree .cm { color: #64748b; }
+  .tree .dir { color: var(--accent); }
+  .tree .hot { color: var(--green); }
+
+  /* ---------- Таблицы ---------- */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    font-size: 14px;
+  }
+  th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--border); }
+  th { background: var(--panel-2); color: #cbd5e1; font-weight: 600; }
+  tr:last-child td { border-bottom: none; }
+  code.inline {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 1px 6px;
+    font-family: Consolas, monospace;
+    font-size: 12.5px;
+    color: #a5b4fc;
+  }
+  .ok { color: var(--green); font-weight: 600; }
+  .warn { color: var(--amber); font-weight: 600; }
+
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 860px) { .two-col { grid-template-columns: 1fr; } }
+
+  footer { margin-top: 48px; color: #64748b; font-size: 13px; border-top: 1px solid var(--border); padding-top: 16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <h1>Model&nbsp;<span>Gateway</span></h1>
+    <p>Учебный FastAPI-шлюз к языковым моделям: единый контракт запроса и ответа, два адаптера
+      (OpenAI и Anthropic) и один HTTP-маршрут генерации. Наведите курсор на любой блок схемы —
+      справа появится его код и описание.</p>
+  </header>
+
+  <h2>Что было сделано</h2>
+  <div class="cards">
+    <div class="card">
+      <div class="num">Шаг 1</div>
+      <h4>Проект перенесён в stepic26</h4>
+      <p>Из домашней папки перенесены <code class="inline">app/</code>, <code class="inline">.env</code>,
+        <code class="inline">.env.example</code>, <code class="inline">.gitignore</code>,
+        <code class="inline">.venv</code>. В скриптах активации venv поправлены пути.</p>
+    </div>
+    <div class="card">
+      <div class="num">Шаг 2</div>
+      <h4>Зависимости установлены</h4>
+      <p><code class="inline">fastapi</code>, <code class="inline">uvicorn[standard]</code>,
+        <code class="inline">pydantic</code>, <code class="inline">python-dotenv</code>,
+        <code class="inline">openai</code>, <code class="inline">anthropic</code> — в
+        <code class="inline">.venv</code> проекта.</p>
+    </div>
+    <div class="card">
+      <div class="num">Шаг 3</div>
+      <h4>Общий контракт и адаптеры</h4>
+      <p>Pydantic-модели <code class="inline">GenerationRequest</code> / <code class="inline">GenerationResult</code>,
+        иерархия ошибок <code class="inline">GatewayError</code>, протокол
+        <code class="inline">LLMProvider</code>, два адаптера и <code class="inline">ModelGateway</code>.</p>
+    </div>
+    <div class="card">
+      <div class="num">Шаг 4</div>
+      <h4>HTTP-слой генерации</h4>
+      <p>Новый модуль <code class="inline">app/api/routes/generation.py</code>: создание клиентов,
+        словарь <code class="inline">gateways</code>, обработка ошибок и маршрут
+        <code class="inline">POST /v1/generate?provider=...</code>.</p>
+    </div>
+    <div class="card">
+      <div class="num">Шаг 5</div>
+      <h4>Подключение и проверка</h4>
+      <p><code class="inline">main.py</code> подключает оба роутера. Проверены OpenAI-путь,
+        Anthropic-путь, ошибка 422 на неизвестного провайдера и префикс <code class="inline">/v1</code>.</p>
+    </div>
+  </div>
+
+  <h2>Интерактивная схема</h2>
+  <p class="hint" style="margin-top:-6px;margin-bottom:14px;">Наведите курсор (или коснитесь) на блок —
+    в панели справа откроются файл, описание и код этого участка. Пунктирные блоки — внешние сервисы,
+    блоки с цветной полосой слева — общие модули и адаптеры.</p>
+
+  <div class="diagram-layout">
+    <div class="diagram" id="diagram">
+      <div class="row-label">Клиент</div>
+      <div class="row">
+        <div class="node entry" tabindex="0" data-key="client">
+          <div class="n-title">Клиент / Swagger UI</div>
+          <div class="n-file">POST /v1/generate?provider=...</div>
+        </div>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="row-label">Точка сборки FastAPI</div>
+      <div class="row">
+        <div class="node" tabindex="0" data-key="main">
+          <div class="n-title">app (FastAPI)</div>
+          <div class="n-file">app/main.py</div>
+        </div>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="row-label">Маршруты</div>
+      <div class="row">
+        <div class="node small" tabindex="0" data-key="health">
+          <div class="n-title">GET /health</div>
+          <div class="n-file">app/api/routes/health.py</div>
+        </div>
+        <div class="node" tabindex="0" data-key="generation_route">
+          <div class="n-title">POST /v1/generate</div>
+          <div class="n-file">app/api/routes/generation.py</div>
+        </div>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="row-label">Сборка путей генерации</div>
+      <div class="row">
+        <div class="node" tabindex="0" data-key="gateways">
+          <div class="n-title">gateways: dict</div>
+          <div class="n-file">"openai" | "anthropic" → ModelGateway</div>
+        </div>
+        <div class="node small" tabindex="0" data-key="provider_http_error">
+          <div class="n-title">provider_http_error()</div>
+          <div class="n-file">400 / 503 / 502</div>
+        </div>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="row-label">Шлюз</div>
+      <div class="row">
+        <div class="node" tabindex="0" data-key="gateway">
+          <div class="n-title">ModelGateway</div>
+          <div class="n-file">app/gateway/service.py</div>
+        </div>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="row-label">Адаптеры поставщиков</div>
+      <div class="row">
+        <div class="node provider-openai" tabindex="0" data-key="openai_provider">
+          <div class="n-title">OpenAIProvider</div>
+          <div class="n-file">app/providers/openai_provider.py</div>
+        </div>
+        <div class="node provider-anthropic" tabindex="0" data-key="anthropic_provider">
+          <div class="n-title">AnthropicProvider</div>
+          <div class="n-file">app/providers/anthropic_provider.py</div>
+        </div>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="row-label">Настроенные клиенты</div>
+      <div class="row">
+        <div class="node small" tabindex="0" data-key="openai_client">
+          <div class="n-title">AsyncOpenAI</div>
+          <div class="n-file">api_key + base_url</div>
+        </div>
+        <div class="node small" tabindex="0" data-key="anthropic_client">
+          <div class="n-title">AsyncAnthropic</div>
+          <div class="n-file">api_key + base_url</div>
+        </div>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div class="row-label">Внешние API</div>
+      <div class="row">
+        <div class="node external" tabindex="0" data-key="external">
+          <div class="n-title">ProxyAPI / OpenAI Responses API</div>
+          <div class="n-file">POST /v1/responses</div>
+        </div>
+        <div class="node external" tabindex="0" data-key="external">
+          <div class="n-title">ProxyAPI / Anthropic Messages API</div>
+          <div class="n-file">POST /v1/messages</div>
+        </div>
+      </div>
+
+      <div class="arrow" style="padding-top:12px;">↕</div>
+      <div class="row-label">Общие модули (используются всеми слоями)</div>
+      <div class="row">
+        <div class="node aux small" tabindex="0" data-key="config">
+          <div class="n-title">load_settings()</div>
+          <div class="n-file">app/config.py</div>
+        </div>
+        <div class="node aux small" tabindex="0" data-key="models">
+          <div class="n-title">Модели</div>
+          <div class="n-file">app/domain/models.py</div>
+        </div>
+        <div class="node aux small" tabindex="0" data-key="errors">
+          <div class="n-title">Ошибки</div>
+          <div class="n-file">app/domain/errors.py</div>
+        </div>
+        <div class="node aux small" tabindex="0" data-key="base">
+          <div class="n-title">LLMProvider</div>
+          <div class="n-file">app/providers/base.py</div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="detail-panel" id="detail" aria-live="polite">
+      <div class="d-kicker" id="d-kicker">наведите на блок</div>
+      <h3 id="d-title">Выберите блок схемы</h3>
+      <div class="d-file" id="d-file"></div>
+      <p class="d-desc" id="d-desc">Здесь появится описание и код выбранного участка.</p>
+      <pre class="code"><code id="d-code"></code></pre>
+    </aside>
+  </div>
+
+  <h2>Структура проекта</h2>
+  <div class="tree">
+<span class="dir">stepic26/</span>
+├── <span class="hot">.env</span>              <span class="cm"># ключи и модели (не в git)</span>
+├── .env.example        <span class="cm"># шаблон настроек</span>
+├── .gitignore          <span class="cm"># .env, .venv/, __pycache__/</span>
+├── <span class="dir">.venv/</span>            <span class="cm"># виртуальное окружение</span>
+├── <span class="dir">app/</span>
+│   ├── __init__.py
+│   ├── main.py         <span class="cm"># точка сборки FastAPI</span>
+│   ├── config.py       <span class="cm"># load_settings() из .env</span>
+│   ├── <span class="dir">api/</span>
+│   │   ├── __init__.py
+│   │   └── <span class="dir">routes/</span>
+│   │       ├── __init__.py
+│   │       ├── health.py       <span class="cm"># GET /health</span>
+│   │       └── generation.py   <span class="cm"># POST /v1/generate</span>
+│   ├── <span class="dir">domain/</span>
+│   │   ├── models.py   <span class="cm"># GenerationRequest / GenerationResult</span>
+│   │   └── errors.py   <span class="cm"># GatewayError и наследники</span>
+│   ├── <span class="dir">gateway/</span>
+│   │   └── service.py  <span class="cm"># ModelGateway</span>
+│   └── <span class="dir">providers/</span>
+│       ├── base.py             <span class="cm"># Protocol LLMProvider</span>
+│       ├── openai_provider.py  <span class="cm"># Responses API</span>
+│       └── anthropic_provider.py <span class="cm"># Messages API</span>
+└── <span class="dir">docs/</span>
+    └── index.html      <span class="cm"># эта страница</span>
+  </div>
+
+  <h2>Маршруты и проверки</h2>
+  <table>
+    <thead>
+      <tr><th>Запрос</th><th>Что делает</th><th>Результат</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code class="inline">GET /health</code></td>
+        <td>Технический маршрут: сервис запущен</td>
+        <td><span class="ok">200</span> <code class="inline">{"status":"ok"}</code></td>
+      </tr>
+      <tr>
+        <td><code class="inline">POST /v1/generate?provider=openai</code></td>
+        <td>Через OpenAIProvider → Responses API</td>
+        <td><span class="ok">200</span>, <code class="inline">openai/gpt-6-luna</code>, 46/21/67, <code class="inline">completed</code></td>
+      </tr>
+      <tr>
+        <td><code class="inline">POST /v1/generate?provider=anthropic</code></td>
+        <td>Через AnthropicProvider → Messages API</td>
+        <td><span class="ok">200</span>, <code class="inline">anthropic/claude-haiku-4-5</code>, 61/31/92, <code class="inline">end_turn</code></td>
+      </tr>
+      <tr>
+        <td><code class="inline">POST /v1/generate?provider=gemini</code></td>
+        <td>Неизвестный провайдер</td>
+        <td><span class="warn">422</span> — отклоняет FastAPI до вызова обработчика</td>
+      </tr>
+      <tr>
+        <td><code class="inline">POST /generate</code> (старый путь)</td>
+        <td>После добавления префикса /v1</td>
+        <td><span class="warn">404</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>Ошибки и HTTP-коды</h2>
+  <table>
+    <thead>
+      <tr><th>Исключение</th><th>Код</th><th>Смысл</th><th>retryable</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code class="inline">ProviderRequestError</code></td><td>400</td><td>Поставщик отклонил параметры запроса</td><td>false</td></tr>
+      <tr><td><code class="inline">ProviderRateLimitError</code></td><td>503</td><td>Ограничение частоты запросов</td><td>true</td></tr>
+      <tr><td><code class="inline">ProviderUnavailableError</code></td><td>503</td><td>Поставщик временно недоступен</td><td>true</td></tr>
+      <tr><td><code class="inline">GatewayError</code> (прочие)</td><td>502</td><td>Остальные известные проблемы внешнего вызова</td><td>зависит</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Пример запроса и ответа</h2>
+  <div class="two-col">
+    <div>
+      <h3>Запрос</h3>
+      <pre class="code"><code>POST /v1/generate?provider=openai
+
+{
+  "model": "openai/gpt-6-luna",
+  "messages": [
+    {"role": "system", "content": "Отвечай кратко и только по-русски."},
+    {"role": "user", "content": "Ответь одним предложением, что Model Gateway
+      успешно передал запрос внешней языковой модели и получил от неё ответ."}
+  ],
+  "max_output_tokens": 100
+}</code></pre>
+    </div>
+    <div>
+      <h3>Ответ</h3>
+      <pre class="code"><code>{
+  "provider": "openai",
+  "model": "openai/gpt-6-luna",
+  "text": "Model Gateway успешно передал запрос внешней
+           языковой модели и получил от неё ответ.",
+  "usage": {"input_tokens": 46, "output_tokens": 21, "total_tokens": 67},
+  "finish_reason": "completed"
+}</code></pre>
+    </div>
+  </div>
+
+  <h2>Запуск</h2>
+  <pre class="code"><code>cd C:\Users\Vladimir\stepic26
+.venv\Scripts\activate
+uvicorn app.main:app --reload
+
+# Swagger: http://127.0.0.1:8000/docs
+# Health:  http://127.0.0.1:8000/health</code></pre>
+
+  <footer>
+    Model Gateway — учебный проект. Страница самодостаточна: один HTML-файл без внешних зависимостей.
+  </footer>
+</div>
+
+<script>
+const NODES = {
+  client: {
+    kicker: "клиент",
+    title: "Клиент / Swagger UI",
+    file: "POST /v1/generate?provider=...",
+    desc: "Браузер (Swagger UI на /docs) или curl отправляет JSON-тело GenerationRequest и выбор провайдера в query-параметре. Ответ — GenerationResult или JSON с ошибкой.",
+    code: `curl -X POST "http://127.0.0.1:8000/v1/generate?provider=openai" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "model": "openai/gpt-6-luna",
+    "messages": [
+      {"role": "system", "content": "Отвечай кратко и только по-русски."},
+      {"role": "user", "content": "Ответь одним предложением, ..."}
+    ],
+    "max_output_tokens": 100
+  }'`
+  },
+
+  main: {
+    kicker: "точка сборки",
+    title: "app (FastAPI)",
+    file: "app/main.py",
+    desc: "Создаёт объект FastAPI и подключает два роутера: технический health и генерацию. Никаких ключей, клиентов и правил преобразования здесь нет — только сборка приложения.",
+    code: `from fastapi import FastAPI
+
+from app.api.routes.generation import router as generation_router
+from app.api.routes.health import router as health_router
+
+app = FastAPI(
+    title="Model Gateway",
+    description="Учебный шлюз для работы с языковыми моделями",
+)
+
+app.include_router(health_router)
+app.include_router(generation_router)`
+  },
+
+  health: {
+    kicker: "маршрут",
+    title: "GET /health",
+    file: "app/api/routes/health.py",
+    desc: "Технический маршрут: отвечает, запущен ли сервис. Сгруппирован под меткой system в Swagger.",
+    code: `from fastapi import APIRouter
+
+router = APIRouter(tags=["system"])
+
+@router.get("/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok"}`
+  },
+
+  generation_route: {
+    kicker: "маршрут",
+    title: "POST /v1/generate",
+    file: "app/api/routes/generation.py",
+    desc: "Принимает проверенный Pydantic запрос и provider (Literal ограничивает значения openai/anthropic). Выбирает шлюз из словаря gateways и вызывает generate(). Ошибки шлюза превращаются в HTTP-коды 400/503/502.",
+    code: `ProviderName = Literal["openai", "anthropic"]
+
+router = APIRouter(prefix="/v1", tags=["generation"])
+
+@router.post("/generate", response_model=GenerationResult)
+async def generate(
+    request: GenerationRequest,
+    provider: ProviderName = Query(...),
+) -> GenerationResult:
+    try:
+        return await gateways[provider].generate(request)
+    except ProviderRequestError as error:
+        raise provider_http_error(error, 400) from error
+    except (ProviderRateLimitError, ProviderUnavailableError) as error:
+        raise provider_http_error(error, 503) from error
+    except GatewayError as error:
+        raise provider_http_error(error, 502) from error`
+  },
+
+  gateways: {
+    kicker: "сборка",
+    title: "Словарь gateways",
+    file: "app/api/routes/generation.py",
+    desc: "При импорте модуля читает настройки и собирает два независимых пути: клиент → адаптер → ModelGateway. Ключи и base_url берутся из .env, поэтому можно работать через ProxyAPI или напрямую.",
+    code: `settings = load_settings()
+
+gateways: dict[ProviderName, ModelGateway] = {
+    "openai": ModelGateway(
+        OpenAIProvider(
+            AsyncOpenAI(
+                api_key=settings.openai_api_key,
+                base_url=settings.openai_base_url,
+            )
+        )
+    ),
+    "anthropic": ModelGateway(
+        AnthropicProvider(
+            AsyncAnthropic(
+                api_key=settings.anthropic_api_key,
+                base_url=settings.anthropic_base_url,
+            )
+        )
+    ),
+}`
+  },
+
+  provider_http_error: {
+    kicker: "ошибки",
+    title: "provider_http_error()",
+    file: "app/api/routes/generation.py",
+    desc: "Формирует единое тело ошибки для всех поставщиков: безопасное сообщение и признак retryable. Клиент получает одинаковый формат независимо от того, кто из поставщиков вернул ошибку.",
+    code: `def provider_http_error(
+    error: GatewayError,
+    status_code: int,
+) -> HTTPException:
+    return HTTPException(
+        status_code=status_code,
+        detail={
+            "message": str(error),
+            "retryable": error.retryable,
+        },
+    )`
+  },
+
+  gateway: {
+    kicker: "шлюз",
+    title: "ModelGateway",
+    file: "app/gateway/service.py",
+    desc: "Тонкая прослойка между HTTP-слоем и адаптером. Хранит адаптер, соответствующий протоколу LLMProvider, и передаёт ему общий GenerationRequest. Шлюз не знает, какая библиотека и какой формат API используются внутри адаптера.",
+    code: `class ModelGateway:
+    def __init__(self, provider: LLMProvider) -> None:
+        self._provider = provider
+
+    async def generate(
+        self,
+        request: GenerationRequest,
+    ) -> GenerationResult:
+        return await self._provider.generate(request)`
+  },
+
+  openai_provider: {
+    kicker: "адаптер",
+    title: "OpenAIProvider",
+    file: "app/providers/openai_provider.py",
+    desc: "Преобразует общий запрос в формат Responses API: системные сообщения собираются в instructions, остальные — в input. Вызывает responses.create(), переводит исключения библиотеки в общие ошибки шлюза и собирает GenerationResult из response.output_text и usage.",
+    code: `class OpenAIProvider:
+    name = "openai"
+
+    async def generate(self, request: GenerationRequest) -> GenerationResult:
+        instructions = "\\n\\n".join(
+            m.content for m in request.messages if m.role == MessageRole.SYSTEM
+        )
+        input_messages = [
+            {"role": m.role.value, "content": m.content}
+            for m in request.messages
+            if m.role in {MessageRole.USER, MessageRole.ASSISTANT}
+        ]
+        parameters = {
+            "model": request.model,
+            "input": input_messages,
+            "max_output_tokens": request.max_output_tokens,
+        }
+        if instructions:
+            parameters["instructions"] = instructions
+
+        try:
+            response = await self._client.responses.create(**parameters)
+        except (openai.AuthenticationError, openai.PermissionDeniedError) as error:
+            raise ProviderAuthenticationError(self.name) from error
+        except openai.RateLimitError as error:
+            raise ProviderRateLimitError(self.name) from error
+        except (openai.BadRequestError, openai.NotFoundError,
+                openai.UnprocessableEntityError) as error:
+            raise ProviderRequestError(self.name) from error
+        except (openai.APIConnectionError, openai.APITimeoutError,
+                openai.InternalServerError) as error:
+            raise ProviderUnavailableError(self.name) from error
+
+        return GenerationResult(
+            provider=self.name,
+            model=response.model,
+            text=response.output_text,
+            usage=Usage(
+                input_tokens=response.usage.input_tokens,
+                output_tokens=response.usage.output_tokens,
+                total_tokens=response.usage.total_tokens,
+            ),
+            finish_reason=response.status or "unknown",
+        )`
+  },
+
+  anthropic_provider: {
+    kicker: "адаптер",
+    title: "AnthropicProvider",
+    file: "app/providers/anthropic_provider.py",
+    desc: "Преобразует общий запрос в формат Messages API: системные сообщения уходят в поле system, остальные — в messages, лимит — в max_tokens. Собирает текст из блоков type=text и считает total_tokens сам, потому что Anthropic его не присылает.",
+    code: `class AnthropicProvider:
+    name = "anthropic"
+
+    async def generate(self, request: GenerationRequest) -> GenerationResult:
+        system = "\\n\\n".join(
+            m.content for m in request.messages if m.role == MessageRole.SYSTEM
+        )
+        messages = [
+            {"role": m.role.value, "content": m.content}
+            for m in request.messages
+            if m.role in {MessageRole.USER, MessageRole.ASSISTANT}
+        ]
+        parameters = {
+            "model": request.model,
+            "messages": messages,
+            "max_tokens": request.max_output_tokens,
+        }
+        if system:
+            parameters["system"] = system
+
+        try:
+            response = await self._client.messages.create(**parameters)
+        except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as error:
+            raise ProviderAuthenticationError(self.name) from error
+        except anthropic.RateLimitError as error:
+            raise ProviderRateLimitError(self.name) from error
+        except (anthropic.BadRequestError, anthropic.NotFoundError,
+                anthropic.UnprocessableEntityError) as error:
+            raise ProviderRequestError(self.name) from error
+        except (anthropic.APIConnectionError, anthropic.APITimeoutError,
+                anthropic.InternalServerError) as error:
+            raise ProviderUnavailableError(self.name) from error
+
+        text = "".join(block.text for block in response.content if block.type == "text")
+        input_tokens = response.usage.input_tokens
+        output_tokens = response.usage.output_tokens
+        return GenerationResult(
+            provider=self.name,
+            model=response.model,
+            text=text,
+            usage=Usage(
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                total_tokens=input_tokens + output_tokens,
+            ),
+            finish_reason=response.stop_reason or "unknown",
+        )`
+  },
+
+  openai_client: {
+    kicker: "клиент",
+    title: "AsyncOpenAI",
+    file: "app/api/routes/generation.py",
+    desc: "Асинхронный клиент библиотеки openai. Получает ключ и base_url из настроек: при работе через ProxyAPI base_url указывает на прокси, при прямом подключении — на api.openai.com.",
+    code: `AsyncOpenAI(
+    api_key=settings.openai_api_key,
+    base_url=settings.openai_base_url,
+)`
+  },
+
+  anthropic_client: {
+    kicker: "клиент",
+    title: "AsyncAnthropic",
+    file: "app/api/routes/generation.py",
+    desc: "Асинхронный клиент библиотеки anthropic. Получает свой ключ и свой base_url из настроек. Ключи могут совпадать (если оба идут через ProxyAPI), но код этого не требует.",
+    code: `AsyncAnthropic(
+    api_key=settings.anthropic_api_key,
+    base_url=settings.anthropic_base_url,
+)`
+  },
+
+  external: {
+    kicker: "внешний сервис",
+    title: "ProxyAPI / OpenAI / Anthropic",
+    file: "POST /v1/responses  •  POST /v1/messages",
+    desc: "Внешние HTTP API. OpenAI-клиент вызывает Responses API, Anthropic-клиент — Messages API. Формат запроса и ответа у них разный, но наружу шлюз всегда отдаёт единый GenerationResult. Ошибки сети, лимиты и 5xx преобразуются адаптерами в общие исключения.",
+    code: `# OpenAI Responses API (через ProxyAPI)
+POST {OPENAI_BASE_URL}/responses
+{
+  "model": "openai/gpt-6-luna",
+  "instructions": "Отвечай кратко и только по-русски.",
+  "input": [{"role": "user", "content": "..."}],
+  "max_output_tokens": 100
+}
+
+# Anthropic Messages API (через ProxyAPI)
+POST {ANTHROPIC_BASE_URL}/v1/messages
+{
+  "model": "anthropic/claude-haiku-4-5",
+  "system": "Отвечай кратко и только по-русски.",
+  "messages": [{"role": "user", "content": "..."}],
+  "max_tokens": 100
+}`
+  },
+
+  config: {
+    kicker: "общий модуль",
+    title: "load_settings()",
+    file: "app/config.py",
+    desc: "Читает .env через python-dotenv, проверяет, что все шесть переменных заполнены, и возвращает неизменяемый Settings. При нехватке переменных приложение падает при старте, а не на первом платном запросе.",
+    code: `@dataclass(frozen=True, slots=True)
+class Settings:
+    openai_api_key: str
+    anthropic_api_key: str
+    openai_model: str
+    anthropic_model: str
+    openai_base_url: str
+    anthropic_base_url: str
+
+def load_settings() -> Settings:
+    load_dotenv()
+    values = {
+        "OPENAI_API_KEY": os.getenv("OPENAI_API_KEY", ""),
+        "ANTHROPIC_API_KEY": os.getenv("ANTHROPIC_API_KEY", ""),
+        "OPENAI_MODEL": os.getenv("OPENAI_MODEL", ""),
+        "ANTHROPIC_MODEL": os.getenv("ANTHROPIC_MODEL", ""),
+        "OPENAI_BASE_URL": os.getenv("OPENAI_BASE_URL", ""),
+        "ANTHROPIC_BASE_URL": os.getenv("ANTHROPIC_BASE_URL", ""),
+    }
+    missing = [name for name, value in values.items() if not value]
+    if missing:
+        raise RuntimeError(
+            "Не заполнены переменные окружения: " + ", ".join(missing)
+        )
+    return Settings(
+        openai_api_key=values["OPENAI_API_KEY"],
+        anthropic_api_key=values["ANTHROPIC_API_KEY"],
+        openai_model=values["OPENAI_MODEL"],
+        anthropic_model=values["ANTHROPIC_MODEL"],
+        openai_base_url=values["OPENAI_BASE_URL"],
+        anthropic_base_url=values["ANTHROPIC_BASE_URL"],
+    )`
+  },
+
+  models: {
+    kicker: "общий модуль",
+    title: "Модели запроса и ответа",
+    file: "app/domain/models.py",
+    desc: "Pydantic-модели общего контракта. GenerationRequest проверяет вход (непустые сообщения, положительный лимит токенов), GenerationResult описывает ответ любого поставщика в одинаковом виде.",
+    code: `class MessageRole(str, Enum):
+    SYSTEM = "system"
+    USER = "user"
+    ASSISTANT = "assistant"
+
+class Message(BaseModel):
+    role: MessageRole
+    content: str = Field(min_length=1)
+
+class GenerationRequest(BaseModel):
+    model: str = Field(min_length=1)
+    messages: list[Message] = Field(min_length=1)
+    max_output_tokens: int = Field(default=512, gt=0)
+
+class Usage(BaseModel):
+    input_tokens: int = Field(ge=0)
+    output_tokens: int = Field(ge=0)
+    total_tokens: int = Field(ge=0)
+
+class GenerationResult(BaseModel):
+    provider: str
+    model: str
+    text: str
+    usage: Usage
+    finish_reason: str`
+  },
+
+  errors: {
+    kicker: "общий модуль",
+    title: "Иерархия ошибок",
+    file: "app/domain/errors.py",
+    desc: "Все ошибки шлюза наследуются от GatewayError с признаком retryable. Адаптеры переводят исключения своих библиотек в эти категории, а HTTP-слой по категории выбирает код ответа.",
+    code: `class GatewayError(Exception):
+    def __init__(self, message: str, *, retryable: bool) -> None:
+        super().__init__(message)
+        self.retryable = retryable
+
+class ProviderAuthenticationError(GatewayError): ...   # ключ отклонён
+class ProviderRequestError(GatewayError): ...          # параметры запроса
+class ProviderRateLimitError(GatewayError): ...        # лимит частоты, retryable
+class ProviderUnavailableError(GatewayError): ...      # сервис недоступен, retryable
+class InvalidProviderResponseError(GatewayError): ...  # неожиданный ответ`
+  },
+
+  base: {
+    kicker: "общий модуль",
+    title: "Протокол LLMProvider",
+    file: "app/providers/base.py",
+    desc: "Интерфейс адаптера: имя поставщика и асинхронный метод generate(). Шлюз работает только через этот протокол, поэтому новый поставщик подключается без изменения ModelGateway и HTTP-слоя.",
+    code: `class LLMProvider(Protocol):
+    name: str
+
+    async def generate(
+        self,
+        request: GenerationRequest,
+    ) -> GenerationResult:
+        ...`
+  }
+};
+
+const detail = {
+  kicker: document.getElementById("d-kicker"),
+  title: document.getElementById("d-title"),
+  file: document.getElementById("d-file"),
+  desc: document.getElementById("d-desc"),
+  code: document.getElementById("d-code")
+};
+
+let activeEl = null;
+
+function showNode(el) {
+  const key = el.dataset.key;
+  const data = NODES[key];
+  if (!data) return;
+
+  if (activeEl) activeEl.classList.remove("active");
+  activeEl = el;
+  el.classList.add("active");
+
+  detail.kicker.textContent = data.kicker;
+  detail.title.textContent = data.title;
+  detail.file.textContent = data.file;
+  detail.desc.textContent = data.desc;
+  detail.code.textContent = data.code;
+}
+
+document.querySelectorAll(".node").forEach((el) => {
+  const data = NODES[el.dataset.key];
+  if (data) {
+    el.setAttribute("role", "button");
+    el.setAttribute("aria-label", data.title + " — " + data.file);
+  }
+  el.addEventListener("mouseenter", () => showNode(el));
+  el.addEventListener("focus", () => showNode(el));
+  el.addEventListener("click", () => {
+    showNode(el);
+    // На узком экране панель деталей уходит под схему — подкрутим к ней
+    if (window.innerWidth < 980) {
+      document.getElementById("detail").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  });
+  el.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      showNode(el);
+    }
+  });
+});
+
+// Показываем первый блок по умолчанию
+const first = document.querySelector('.node[data-key="generation_route"]');
+if (first) showNode(first);
+</script>
+</body>
+</html>

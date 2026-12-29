@@ -160,7 +160,7 @@
   }
   .detail-panel h3 { margin: 4px 0 2px; font-size: 19px; color: #f1f5f9; }
   .detail-panel .d-file { font-family: Consolas, monospace; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
-  .detail-panel .d-desc { font-size: 14px; color: #cbd5e1; margin: 0 0 12px; }
+  .detail-panel .d-desc { font-size: 14px; color: #cbd5e1; margin: 0 0 12px; white-space: pre-line; }
   pre.code {
     background: var(--code-bg);
     border: 1px solid var(--border);
@@ -392,6 +392,26 @@
           <div class="n-file">app/providers/base.py</div>
         </div>
       </div>
+      <div class="arrow" style="padding-top:12px;">↑</div>
+      <div class="row-label">Оценка качества (evals)</div>
+      <div class="row">
+        <div class="node aux small" tabindex="0" data-key="eval_dataset">
+          <div class="n-title">Набор dev-v1</div>
+          <div class="n-file">evals/support-classification-dev-v1.json</div>
+        </div>
+        <div class="node aux small" tabindex="0" data-key="eval_prompt">
+          <div class="n-title">Промпт v1</div>
+          <div class="n-file">prompts/support-classifier-v1.txt</div>
+        </div>
+        <div class="node" tabindex="0" data-key="eval_runner">
+          <div class="n-title">evaluate_item()</div>
+          <div class="n-file">app/evaluation/runner.py</div>
+        </div>
+        <div class="node small" tabindex="0" data-key="eval_client">
+          <div class="n-title">httpx2.AsyncClient</div>
+          <div class="n-file">POST /v1/generate</div>
+        </div>
+      </div>
     </div>
 
     <aside class="detail-panel" id="detail" aria-live="polite">
@@ -414,21 +434,34 @@
 │   ├── __init__.py
 │   ├── main.py         <span class="cm"># точка сборки FastAPI</span>
 │   ├── config.py       <span class="cm"># load_settings() из .env</span>
+│   ├── container.py    <span class="cm"># settings + реестр моделей</span>
 │   ├── <span class="dir">api/</span>
 │   │   ├── __init__.py
 │   │   └── <span class="dir">routes/</span>
 │   │       ├── __init__.py
 │   │       ├── health.py       <span class="cm"># GET /health</span>
-│   │       └── generation.py   <span class="cm"># POST /v1/generate</span>
+│   │       ├── generation.py   <span class="cm"># POST /v1/generate</span>
+│   │       └── models.py       <span class="cm"># GET /v1/models</span>
 │   ├── <span class="dir">domain/</span>
-│   │   ├── models.py   <span class="cm"># GenerationRequest / GenerationResult</span>
-│   │   └── errors.py   <span class="cm"># GatewayError и наследники</span>
+│   │   ├── models.py       <span class="cm"># GenerationRequest / GenerationResult</span>
+│   │   ├── errors.py       <span class="cm"># GatewayError и наследники</span>
+│   │   └── capabilities.py <span class="cm"># профиль возможностей модели</span>
+│   ├── <span class="dir">evaluation/</span>
+│   │   ├── __init__.py
+│   │   └── runner.py       <span class="cm"># EvaluationItem / evaluate_item()</span>
 │   ├── <span class="dir">gateway/</span>
-│   │   └── service.py  <span class="cm"># ModelGateway</span>
+│   │   ├── service.py       <span class="cm"># ModelGateway</span>
+│   │   ├── model_registry.py <span class="cm"># build_model_registry()</span>
+│   │   └── checked.py       <span class="cm"># generate_checked()</span>
 │   └── <span class="dir">providers/</span>
 │       ├── base.py             <span class="cm"># Protocol LLMProvider</span>
+│       ├── errors.py           <span class="cm"># translate_sdk_error()</span>
 │       ├── openai_provider.py  <span class="cm"># Responses API</span>
 │       └── anthropic_provider.py <span class="cm"># Messages API</span>
+├── <span class="dir">prompts/</span>
+│   └── support-classifier-v1.txt   <span class="cm"># промпт классификатора</span>
+├── <span class="dir">evals/</span>
+│   └── support-classification-dev-v1.json <span class="cm"># набор и ответы</span>
 └── <span class="dir">docs/</span>
     └── index.html      <span class="cm"># эта страница</span>
   </div>
@@ -911,6 +944,135 @@ class InvalidProviderResponseError(GatewayError): ...  # неожиданный 
         request: GenerationRequest,
     ) -> GenerationResult:
         ...`
+  },
+
+  eval_dataset: {
+    kicker: "набор оценки",
+    title: "Набор support-classification-dev-v1",
+    file: "evals/support-classification-dev-v1.json",
+    desc: "Подготовленные входные данные и правильные ответы: version, split = development и 8 примеров — по два на каждую категорию (delivery, refund, product, other). У каждого примера есть id, text (обращение клиента) и expected (правильная категория).",
+    code: `{
+  "version": "support-classification-dev-v1",
+  "split": "development",
+  "items": [
+    {
+      "id": "delivery-1",
+      "text": "Когда курьер привезёт заказ?",
+      "expected": "delivery"
+    },
+    ...
+  ]
+}`
+  },
+
+  eval_prompt: {
+    kicker: "промпт",
+    title: "Промпт support-classifier-v1",
+    file: "prompts/support-classifier-v1.txt",
+    desc: "Инструкция, которую получат обе модели: описание четырёх категорий и требование вернуть только латинское название категории без пояснения. Обозначение v1 в имени файла — версия промпта: если инструкция изменится, новая сохранится как support-classifier-v2.txt, а старый файл останется на месте, и будет понятно, с какой инструкцией получен прежний отчёт.",
+    code: `Ты классифицируешь обращения в службу поддержки.
+
+Выбери ровно одну категорию:
+delivery — доставка и статус отправления;
+refund — отмена покупки и возврат денег;
+product — свойства, комплектация или неисправность товара;
+other — остальные вопросы.
+
+Верни только латинское название категории без пояснения.`
+  },
+
+  eval_runner: {
+    kicker: "средство оценки",
+    title: "evaluate_item() и EvaluationItem",
+    file: "app/evaluation/runner.py",
+    desc: `EvaluationItem хранит один пример из подготовленного набора: item_id — идентификатор, text — обращение клиента, expected — правильная категория. Параметры frozen=True и slots=True делают такой объект компактным и не позволяют случайно изменить пример во время эксперимента.
+
+evaluate_item() получает один такой пример, промпт, название поставщика, название модели и уже созданный асинхронный HTTP-клиент. После этого она собирает общий запрос и отправляет его в наш маршрут /generate. Напрямую к OpenAI, Anthropic или ProxyAPI эта функция не обращается.
+
+Вызов client.post() начинает эту цепочку. HTTPX2 отправляет поставщика как параметр маршрута, а сообщения, название модели и ограничение длины ответа помещает в JSON-тело. Запрос принимает локальное FastAPI-приложение, после чего ModelGateway выбирает нужный адаптер. Адаптер преобразует общий запрос в формат OpenAI или Anthropic, обращается к ProxyAPI и возвращает результат в едином формате GenerationResult.
+
+Благодаря этому средство оценки не зависит от особенностей конкретного поставщика. Для OpenAI и Anthropic оно отправляет совершенно одинаковые запросы в Model Gateway. Когда позднее мы подключим Ollama и vLLM, функции evaluate_item() также не потребуется знать, как устроены их API.
+
+Перед отправкой запроса функция запоминает текущее время, а после получения ответа вычисляет прошедший интервал. Поэтому измеренная задержка охватывает весь путь от средства оценки до готового ответа. В неё входят работа FastAPI, шлюза и адаптера, сетевой запрос к ProxyAPI и выполнение модели. Именно такую задержку почувствует клиент нашего сервиса, поэтому для продуктового сравнения она полезнее внутреннего времени работы одной модели.
+
+Полученный текст очищается от пробелов по краям, переводится в нижний регистр и строго сравнивается с ожидаемой категорией. Ответ delivery будет засчитан, а Категория: delivery — нет, поскольку по условиям задачи модель должна вернуть только одно допустимое значение. Таким образом, мы проверяем не только правильность категории, но и соблюдение формата ответа.
+
+Затем функция собирает одно наблюдение эксперимента. В него входят исходное обращение, ожидаемая и фактическая категории, результат сравнения, задержка, расход токенов, причина завершения, а также запрошенные и фактически использованные поставщик и модель. Позднее из таких наблюдений мы рассчитаем общую точность, среднюю задержку, расход токенов и примерную стоимость.
+
+Если Model Gateway вернёт ошибку, функция остановит эксперимент и покажет идентификатор примера, поставщика, код и тело ответа. Пропускать такой запрос нельзя, иначе одна модель могла бы получить восемь примеров, другая — семь, а их результаты выглядели бы сопоставимыми, хотя условия эксперимента различались.`,
+    code: `@dataclass(frozen=True, slots=True)
+class EvaluationItem:
+    item_id: str
+    text: str
+    expected: str
+
+
+async def evaluate_item(
+    client: httpx.AsyncClient,
+    *,
+    provider: str,
+    model: str,
+    prompt: str,
+    item: EvaluationItem,
+    max_output_tokens: int,
+) -> dict[str, Any]:
+    started = perf_counter()
+    response = await client.post(
+        "/generate",
+        params={"provider": provider},
+        json={
+            "model": model,
+            "messages": [
+                {"role": "system", "content": prompt},
+                {"role": "user", "content": item.text},
+            ],
+            "max_output_tokens": max_output_tokens,
+        },
+    )
+    latency_ms = round((perf_counter() - started) * 1000, 2)
+
+    if response.is_error:
+        raise RuntimeError(
+            f"Оценка {item.item_id} через {provider} завершилась "
+            f"с кодом {response.status_code}: {response.text}"
+        )
+
+    result = response.json()
+    prediction = result["text"].strip().lower()
+
+    return {
+        "id": item.item_id,
+        "input": item.text,
+        "expected": item.expected,
+        "prediction": prediction,
+        "correct": prediction == item.expected,
+        "latency_ms": latency_ms,
+        "requested_provider": provider,
+        "actual_provider": result["provider"],
+        "requested_model": model,
+        "actual_model": result["model"],
+        "usage": result["usage"],
+        "finish_reason": result["finish_reason"],
+    }`
+  },
+
+  eval_client: {
+    kicker: "клиент оценки",
+    title: "httpx2.AsyncClient",
+    file: "app/evaluation/runner.py",
+    desc: "Уже созданный асинхронный HTTP-клиент, привязанный к локальному адресу Model Gateway. Через него evaluate_item() отправляет POST /generate?provider=... и получает ответ GenerationResult — без прямых обращений к OpenAI, Anthropic или ProxyAPI.",
+    code: `response = await client.post(
+    "/generate",
+    params={"provider": provider},
+    json={
+        "model": model,
+        "messages": [
+            {"role": "system", "content": prompt},
+            {"role": "user", "content": item.text},
+        ],
+        "max_output_tokens": max_output_tokens,
+    },
+)`
   }
 };
 

@@ -42,3 +42,19 @@ class InvalidProviderResponseError(GatewayError):
             f"Поставщик {provider} вернул неожиданный ответ",
             retryable=False,
         )
+
+
+class UnsupportedModelError(GatewayError):
+    def __init__(
+        self,
+        provider: str,
+        requested_model: str,
+        expected_model: str,
+    ) -> None:
+        super().__init__(
+            (
+                f"Модель {requested_model} не настроена для поставщика "
+                f"{provider}. Ожидается {expected_model}"
+            ),
+            retryable=False,
+        )

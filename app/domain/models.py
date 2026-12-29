@@ -1,6 +1,6 @@
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class MessageRole(str, Enum):
@@ -10,14 +10,26 @@ class MessageRole(str, Enum):
 
 
 class Message(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     role: MessageRole
     content: str = Field(min_length=1)
 
 
 class GenerationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     model: str = Field(min_length=1)
     messages: list[Message] = Field(min_length=1)
     max_output_tokens: int = Field(default=512, gt=0)
+
+
+class TextRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    model: str = Field(min_length=1)
+    prompt: str = Field(min_length=1)
+    max_output_tokens: int = Field(default=256, gt=0)
 
 
 class Usage(BaseModel):

@@ -131,6 +131,8 @@
   .node.entry .n-title { color: #7dd3fc; }
   .node.provider-openai { border-left: 3px solid var(--green); }
   .node.provider-anthropic { border-left: 3px solid var(--amber); }
+  .node.provider-ollama { border-left: 3px solid var(--accent); }
+  .node.provider-vllm { border-left: 3px solid var(--accent-2); }
   .node.external { border-style: dashed; }
   .node.aux { border-left: 3px solid var(--accent-2); }
 
@@ -230,8 +232,9 @@
 
   <header class="hero">
     <h1>Model&nbsp;<span>Gateway</span></h1>
-    <p>Учебный FastAPI-шлюз к языковым моделям: единый контракт запроса и ответа, два адаптера
-      (OpenAI и Anthropic) и один HTTP-маршрут генерации. Наведите курсор на любой блок схемы —
+    <p>Учебный FastAPI-шлюз к языковым моделям: единый контракт запроса и ответа, адаптеры
+      OpenAI, Anthropic и моделей с открытыми весами (Ollama на ПК и vLLM на GPU-сервере)
+      и один HTTP-маршрут генерации. Наведите курсор на любой блок схемы —
       справа появится его код и описание.</p>
   </header>
 
@@ -271,6 +274,15 @@
       <h4>Подключение и проверка</h4>
       <p><code class="inline">main.py</code> подключает оба роутера. Проверены OpenAI-путь,
         Anthropic-путь, ошибка 422 на неизвестного провайдера и префикс <code class="inline">/v1</code>.</p>
+    </div>
+    <div class="card">
+      <div class="num">Шаг 6</div>
+      <h4>Модели с открытыми весами</h4>
+      <p>Добавлены провайдеры <code class="inline">ollama</code> (qwen3:0.6b, нативный
+        <code class="inline">/api/chat</code>, <code class="inline">think: false</code>) и
+        <code class="inline">vllm</code> (OpenAI-совместимый <code class="inline">/v1/chat/completions</code>).
+        Настройки локальных провайдеров необязательны: пара переменных или ничего.
+        Оценка трёх подходов — в <code class="inline">artifacts/model-comparison-v2.json</code>.</p>
     </div>
   </div>
 
@@ -316,7 +328,7 @@
       <div class="row">
         <div class="node" tabindex="0" data-key="gateways">
           <div class="n-title">gateways: dict</div>
-          <div class="n-file">"openai" | "anthropic" → ModelGateway</div>
+          <div class="n-file">"openai" | "anthropic" | "ollama" | "vllm" → ModelGateway</div>
         </div>
         <div class="node small" tabindex="0" data-key="provider_http_error">
           <div class="n-title">provider_http_error()</div>
@@ -344,6 +356,14 @@
           <div class="n-title">AnthropicProvider</div>
           <div class="n-file">app/providers/anthropic_provider.py</div>
         </div>
+        <div class="node provider-ollama" tabindex="0" data-key="ollama_provider">
+          <div class="n-title">OllamaProvider</div>
+          <div class="n-file">app/providers/ollama_provider.py</div>
+        </div>
+        <div class="node provider-vllm" tabindex="0" data-key="vllm_provider">
+          <div class="n-title">ChatCompletionsProvider</div>
+          <div class="n-file">app/providers/chat_completions_provider.py</div>
+        </div>
       </div>
       <div class="arrow">↓</div>
 
@@ -357,10 +377,18 @@
           <div class="n-title">AsyncAnthropic</div>
           <div class="n-file">api_key + base_url</div>
         </div>
+        <div class="node small" tabindex="0" data-key="ollama_client">
+          <div class="n-title">httpx2.AsyncClient</div>
+          <div class="n-file">OLLAMA_BASE_URL</div>
+        </div>
+        <div class="node small" tabindex="0" data-key="vllm_client">
+          <div class="n-title">AsyncOpenAI</div>
+          <div class="n-file">VLLM_BASE_URL + VLLM_API_KEY</div>
+        </div>
       </div>
       <div class="arrow">↓</div>
 
-      <div class="row-label">Внешние API</div>
+      <div class="row-label">Внешние API и локальные серверы</div>
       <div class="row">
         <div class="node external" tabindex="0" data-key="external">
           <div class="n-title">ProxyAPI / OpenAI Responses API</div>
@@ -369,6 +397,14 @@
         <div class="node external" tabindex="0" data-key="external">
           <div class="n-title">ProxyAPI / Anthropic Messages API</div>
           <div class="n-file">POST /v1/messages</div>
+        </div>
+        <div class="node external" tabindex="0" data-key="ollama_server">
+          <div class="n-title">Ollama (локально)</div>
+          <div class="n-file">POST /api/chat</div>
+        </div>
+        <div class="node external" tabindex="0" data-key="vllm_server">
+          <div class="n-title">vLLM (GPU-сервер)</div>
+          <div class="n-file">POST /v1/chat/completions</div>
         </div>
       </div>
 
@@ -412,6 +448,30 @@
           <div class="n-file">POST /v1/generate</div>
         </div>
       </div>
+      <div class="arrow" style="padding-top:12px;">↑</div>
+      <div class="row-label">Маршрутизация (routing-v2)</div>
+      <div class="row">
+        <div class="node aux small" tabindex="0" data-key="routing_policy">
+          <div class="n-title">RoutingPolicy</div>
+          <div class="n-file">policies/routing-v2.json</div>
+        </div>
+        <div class="node aux small" tabindex="0" data-key="routing_state">
+          <div class="n-title">RoutingState</div>
+          <div class="n-file">app/domain/routing.py</div>
+        </div>
+        <div class="node" tabindex="0" data-key="model_router">
+          <div class="n-title">ModelRouter</div>
+          <div class="n-file">app/gateway/routing.py</div>
+        </div>
+        <div class="node small" tabindex="0" data-key="routing_decision">
+          <div class="n-title">Решение routing-v2</div>
+          <div class="n-file">decisions/routing-v2.md</div>
+        </div>
+        <div class="node" tabindex="0" data-key="routing_route">
+          <div class="n-title">POST /generate/auto</div>
+          <div class="n-file">app/api/routes/generation.py</div>
+        </div>
+      </div>
     </div>
 
     <aside class="detail-panel" id="detail" aria-live="polite">
@@ -452,16 +512,31 @@
 │   ├── <span class="dir">gateway/</span>
 │   │   ├── service.py       <span class="cm"># ModelGateway</span>
 │   │   ├── model_registry.py <span class="cm"># build_model_registry()</span>
+│   │   ├── routing.py       <span class="cm"># ModelRouter / load_routing_policy()</span>
 │   │   └── checked.py       <span class="cm"># generate_checked()</span>
 │   └── <span class="dir">providers/</span>
-│       ├── base.py             <span class="cm"># Protocol LLMProvider</span>
-│       ├── errors.py           <span class="cm"># translate_sdk_error()</span>
-│       ├── openai_provider.py  <span class="cm"># Responses API</span>
-│       └── anthropic_provider.py <span class="cm"># Messages API</span>
+│       ├── base.py                    <span class="cm"># Protocol LLMProvider</span>
+│       ├── errors.py                  <span class="cm"># translate_sdk_error()</span>
+│       ├── openai_provider.py         <span class="cm"># Responses API</span>
+│       ├── anthropic_provider.py      <span class="cm"># Messages API</span>
+│       ├── ollama_provider.py         <span class="cm"># нативный /api/chat, think: false</span>
+│       └── chat_completions_provider.py <span class="cm"># OpenAI-совместимый API (vLLM)</span>
 ├── <span class="dir">prompts/</span>
 │   └── support-classifier-v1.txt   <span class="cm"># промпт классификатора</span>
 ├── <span class="dir">evals/</span>
-│   └── support-classification-dev-v1.json <span class="cm"># набор и ответы</span>
+│   ├── support-classification-dev-v1.json <span class="cm"># набор и ответы</span>
+│   └── pricing-proxyapi-2026-10-02.json   <span class="cm"># снимок тарифов</span>
+├── <span class="dir">policies/</span>
+│   ├── routing-v1.json   <span class="cm"># прежняя политика (openai → anthropic)</span>
+│   └── routing-v2.json   <span class="cm"># openai → anthropic → ollama</span>
+├── <span class="dir">decisions/</span>
+│   ├── routing-v1.md     <span class="cm"># обоснование маршрута v1</span>
+│   └── routing-v2.md     <span class="cm"># обоснование маршрута v2</span>
+├── <span class="dir">scripts/</span>
+│   └── evaluate_models.py <span class="cm"># прогон оценки и отчёт</span>
+├── <span class="dir">artifacts/</span>
+│   ├── model-comparison-v1.json <span class="cm"># отчёт: openai vs anthropic</span>
+│   └── model-comparison-v2.json <span class="cm"># отчёт: + ollama</span>
 └── <span class="dir">docs/</span>
     └── index.html      <span class="cm"># эта страница</span>
   </div>
@@ -488,6 +563,16 @@
         <td><span class="ok">200</span>, <code class="inline">anthropic/claude-haiku-4-5</code>, 61/31/92, <code class="inline">end_turn</code></td>
       </tr>
       <tr>
+        <td><code class="inline">POST /generate?provider=ollama</code></td>
+        <td>Через OllamaProvider → локальный <code class="inline">/api/chat</code></td>
+        <td><span class="ok">200</span>, <code class="inline">qwen3:0.6b</code>, 120/2/122, <code class="inline">stop</code></td>
+      </tr>
+      <tr>
+        <td><code class="inline">POST /generate?provider=vllm</code></td>
+        <td>Провайдер не настроен (<code class="inline">VLLM_*</code> пусты)</td>
+        <td><span class="warn">400</span> — поставщик не настроен в Model Gateway</td>
+      </tr>
+      <tr>
         <td><code class="inline">POST /v1/generate?provider=gemini</code></td>
         <td>Неизвестный провайдер</td>
         <td><span class="warn">422</span> — отклоняет FastAPI до вызова обработчика</td>
@@ -496,6 +581,36 @@
         <td><code class="inline">POST /generate</code> (старый путь)</td>
         <td>После добавления префикса /v1</td>
         <td><span class="warn">404</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>Модели с открытыми весами</h2>
+  <p>Прежде чем добавлять модель в шлюз, проверяются размер модели (параметры B),
+    токенизатор, шаблон диалога, лицензия и поддержка выбранной среды запуска
+    (Ollama, vLLM). «Открытые веса» означают доступные файлы весов
+    (<code class="inline">model.safetensors</code> или GGUF), но не открытый процесс
+    обучения и не разрешение применять модель без ограничений — условия смотрит лицензия.</p>
+  <table>
+    <thead>
+      <tr><th>Среда</th><th>Запуск</th><th>API</th><th>Особенности адаптера</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Ollama (ПК)</td>
+        <td><code class="inline">ollama run qwen3:0.6b</code> (веса GGUF Q4_K_M, ~522 МБ)</td>
+        <td><code class="inline">http://127.0.0.1:11434/api/chat</code></td>
+        <td><code class="inline">stream: false</code>, <code class="inline">think: false</code>,
+          <code class="inline">keep_alive: "5m"</code>, <code class="inline">options.num_predict</code>;
+          ответ: <code class="inline">message.content</code>, <code class="inline">done_reason</code>,
+          <code class="inline">prompt_eval_count</code>/<code class="inline">eval_count</code></td>
+      </tr>
+      <tr>
+        <td>vLLM (GPU-сервер)</td>
+        <td><code class="inline">vllm serve &lt;модель&gt; --host ... --port ...</code></td>
+        <td><code class="inline">/v1/chat/completions</code> (OpenAI-совместимый)</td>
+        <td><code class="inline">AsyncOpenAI</code> + <code class="inline">ChatCompletionsProvider</code>,
+          <code class="inline">max_tokens</code>, <code class="inline">stream: false</code></td>
       </tr>
     </tbody>
   </table>
@@ -609,12 +724,16 @@ async def health() -> dict[str, str]:
 
   generation_route: {
     kicker: "маршрут",
-    title: "POST /v1/generate",
+    title: "POST /generate",
     file: "app/api/routes/generation.py",
-    desc: "Принимает проверенный Pydantic запрос и provider (Literal ограничивает значения openai/anthropic). Выбирает шлюз из словаря gateways и вызывает generate(). Ошибки шлюза превращаются в HTTP-коды 400/503/502.",
-    code: `ProviderName = Literal["openai", "anthropic"]
+    desc: "Ручной маршрут: принимает GenerationRequest (с полем model) и provider (Literal ограничивает значения openai/anthropic), выбирает шлюз из словаря gateways и вызывает generate(). UnsupportedModelError и ProviderRequestError → 400, временные ошибки → 503, прочие GatewayError → 502. Рядом живёт автоматический маршрут POST /generate/auto.",
+    code: `router = APIRouter(tags=["generation"])
 
-router = APIRouter(prefix="/v1", tags=["generation"])
+
+@router.get("/models", response_model=list[ModelCapabilities])
+async def models() -> list[ModelCapabilities]:
+    return [gateway.capabilities for gateway in gateways.values()]
+
 
 @router.post("/generate", response_model=GenerationResult)
 async def generate(
@@ -623,9 +742,14 @@ async def generate(
 ) -> GenerationResult:
     try:
         return await gateways[provider].generate(request)
+    except UnsupportedModelError as error:
+        raise provider_http_error(error, 400) from error
     except ProviderRequestError as error:
         raise provider_http_error(error, 400) from error
-    except (ProviderRateLimitError, ProviderUnavailableError) as error:
+    except (
+        ProviderRateLimitError,
+        ProviderUnavailableError,
+    ) as error:
         raise provider_http_error(error, 503) from error
     except GatewayError as error:
         raise provider_http_error(error, 502) from error`
@@ -635,17 +759,18 @@ async def generate(
     kicker: "сборка",
     title: "Словарь gateways",
     file: "app/api/routes/generation.py",
-    desc: "При импорте модуля читает настройки и собирает два независимых пути: клиент → адаптер → ModelGateway. Ключи и base_url берутся из .env, поэтому можно работать через ProxyAPI или напрямую.",
+    desc: "При импорте модуля читает настройки и собирает пути клиент → адаптер → ModelGateway. Внешние провайдеры (openai, anthropic) обязательны, а локальные (ollama, vllm) регистрируются только при заполненной паре переменных в .env. Если провайдер не настроен, POST /generate?provider=... вернёт 400 с понятным сообщением.",
     code: `settings = load_settings()
 
-gateways: dict[ProviderName, ModelGateway] = {
+gateways: dict[str, ModelGateway] = {
     "openai": ModelGateway(
         OpenAIProvider(
             AsyncOpenAI(
                 api_key=settings.openai_api_key,
                 base_url=settings.openai_base_url,
             )
-        )
+        ),
+        capabilities=model_registry["openai"],
     ),
     "anthropic": ModelGateway(
         AnthropicProvider(
@@ -653,9 +778,28 @@ gateways: dict[ProviderName, ModelGateway] = {
                 api_key=settings.anthropic_api_key,
                 base_url=settings.anthropic_base_url,
             )
-        )
+        ),
+        capabilities=model_registry["anthropic"],
     ),
-}`
+}
+
+if settings.ollama_base_url and settings.ollama_model:
+    gateways["ollama"] = ModelGateway(
+        OllamaProvider(base_url=settings.ollama_base_url),
+        capabilities=model_registry["ollama"],
+    )
+
+if settings.vllm_base_url and settings.vllm_model:
+    gateways["vllm"] = ModelGateway(
+        ChatCompletionsProvider(
+            AsyncOpenAI(
+                api_key=settings.vllm_api_key or "not-needed",
+                base_url=settings.vllm_base_url,
+            ),
+            name="vllm",
+        ),
+        capabilities=model_registry["vllm"],
+    )`
   },
 
   provider_http_error: {
@@ -797,6 +941,40 @@ gateways: dict[ProviderName, ModelGateway] = {
         )`
   },
 
+  ollama_provider: {
+    kicker: "адаптер",
+    title: "OllamaProvider",
+    file: "app/providers/ollama_provider.py",
+    desc: "Адаптер нативного API Ollama. Преобразует GenerationRequest в тело /api/chat: stream: false (один JSON вместо потока), think: false (без блока рассуждений), keep_alive и options.num_predict из max_output_tokens. Разбирает message.content, done_reason и счётчики prompt_eval_count/eval_count; сетевые ошибки и 5xx превращает в ProviderUnavailableError, 4xx — в ProviderRequestError.",
+    code: `payload = {
+    "model": request.model,
+    "messages": [
+        {"role": m.role.value, "content": m.content}
+        for m in request.messages
+    ],
+    "stream": False,
+    "think": False,
+    "keep_alive": "5m",
+    "options": {"num_predict": request.max_output_tokens},
+}
+response = await self._client.post("/api/chat", json=payload)`
+  },
+
+  vllm_provider: {
+    kicker: "адаптер",
+    title: "ChatCompletionsProvider",
+    file: "app/providers/chat_completions_provider.py",
+    desc: "Адаптер OpenAI-совместимого Chat Completions API для vLLM. В отличие от OpenAIProvider ходит не в /responses, а в chat.completions.create: системные сообщения остаются в общем списке messages. Возвращает GenerationResult из choices[0].message.content, finish_reason и usage.",
+    code: `response = await self._client.chat.completions.create(
+    model=request.model,
+    messages=[...],
+    max_tokens=request.max_output_tokens,
+    stream=False,
+)
+choice = response.choices[0]
+text = choice.message.content`
+  },
+
   openai_client: {
     kicker: "клиент",
     title: "AsyncOpenAI",
@@ -817,6 +995,36 @@ gateways: dict[ProviderName, ModelGateway] = {
     api_key=settings.anthropic_api_key,
     base_url=settings.anthropic_base_url,
 )`
+  },
+
+  ollama_client: {
+    kicker: "клиент",
+    title: "httpx2.AsyncClient → Ollama",
+    file: "app/api/routes/generation.py",
+    desc: "Ollama не требует ключа: адаптер получает httpx2.AsyncClient с base_url из OLLAMA_BASE_URL и таймаутом 120 с. Провайдер регистрируется, только если в .env заданы обе переменные — OLLAMA_BASE_URL и OLLAMA_MODEL.",
+    code: `if settings.ollama_base_url and settings.ollama_model:
+    gateways["ollama"] = ModelGateway(
+        OllamaProvider(base_url=settings.ollama_base_url),
+        capabilities=model_registry["ollama"],
+    )`
+  },
+
+  vllm_client: {
+    kicker: "клиент",
+    title: "AsyncOpenAI → vLLM",
+    file: "app/api/routes/generation.py",
+    desc: "vLLM предоставляет OpenAI-совместимый API, поэтому используется обычный AsyncOpenAI с base_url на GPU-сервер. Если vLLM запущен с --api-key, ключ берётся из VLLM_API_KEY; иначе подставляется заглушка not-needed.",
+    code: `if settings.vllm_base_url and settings.vllm_model:
+    gateways["vllm"] = ModelGateway(
+        ChatCompletionsProvider(
+            AsyncOpenAI(
+                api_key=settings.vllm_api_key or "not-needed",
+                base_url=settings.vllm_base_url,
+            ),
+            name="vllm",
+        ),
+        capabilities=model_registry["vllm"],
+    )`
   },
 
   external: {
@@ -843,11 +1051,44 @@ POST {ANTHROPIC_BASE_URL}/v1/messages
 }`
   },
 
+  ollama_server: {
+    kicker: "локальный сервер",
+    title: "Ollama (127.0.0.1:11434)",
+    file: "POST /api/chat",
+    desc: "Локальный сервер запуска модели с открытыми весами. qwen3:0.6b — 751 млн параметров, GGUF Q4_K_M, файл весов ~522 МБ. Модель загружается в память ПК, вычисления идут на вашей инфраструктуре, счёта от API нет.",
+    code: `POST http://127.0.0.1:11434/api/chat
+{
+  "model": "qwen3:0.6b",
+  "messages": [
+    {"role": "system", "content": "..."},
+    {"role": "user", "content": "..."}
+  ],
+  "stream": false,
+  "think": false,
+  "keep_alive": "5m",
+  "options": {"num_predict": 100}
+}`
+  },
+
+  vllm_server: {
+    kicker: "GPU-сервер",
+    title: "vLLM (OpenAI-совместимый)",
+    file: "POST /v1/chat/completions",
+    desc: "Сервер запуска модели на выделенном GPU. Предоставляет OpenAI-совместимый /v1/chat/completions, поэтому адаптер ChatCompletionsProvider не зависит от внутренностей vLLM. В этом учебном запуске провайдер настроен, но ещё не проверен настоящим запросом (text_generation: unknown).",
+    code: `POST {VLLM_BASE_URL}/chat/completions
+{
+  "model": "...",
+  "messages": [{"role": "user", "content": "..."}],
+  "max_tokens": 100,
+  "stream": false
+}`
+  },
+
   config: {
     kicker: "общий модуль",
     title: "load_settings()",
     file: "app/config.py",
-    desc: "Читает .env через python-dotenv, проверяет, что все шесть переменных заполнены, и возвращает неизменяемый Settings. При нехватке переменных приложение падает при старте, а не на первом платном запросе.",
+    desc: "Читает .env через python-dotenv, проверяет обязательные переменные OpenAI и Anthropic, а также пары необязательных настроек локальных провайдеров. OLLAMA_BASE_URL/OLLAMA_MODEL и VLLM_BASE_URL/VLLM_MODEL задаются либо обе, либо ни одной: провайдер включается только целиком. При нехватке переменных приложение падает при старте, а не на первом платном запросе.",
     code: `@dataclass(frozen=True, slots=True)
 class Settings:
     openai_api_key: str
@@ -1073,6 +1314,181 @@ async def evaluate_item(
         "max_output_tokens": max_output_tokens,
     },
 )`
+  },
+
+  routing_policy: {
+    kicker: "политика маршрута",
+    title: "RoutingPolicy / routing-v2.json",
+    file: "policies/routing-v2.json + app/domain/routing.py",
+    desc: `PROJECT_ROOT вычисляется относительно app/gateway/routing.py, поэтому путь приведёт в корень проекта независимо от каталога, из которого запущен Python. Функция load_routing_policy() читает JSON и передаёт данные в RoutingPolicy. Ошибка пути, синтаксиса или структуры превращается в RoutingConfigurationError, и приложение не продолжает запуск с неправильным правилом. Политика загружается один раз при старте сервиса, поэтому после перехода на новую версию приложение нужно перезапустить. В routing-v2 добавлен третий кандидат ollama — последний резерв при недоступности обоих внешних API; политика требует настроенного провайдера ollama, иначе сервис не стартует.`,
+    code: `{
+  "version": "routing-v2",
+  "candidates": ["openai", "anthropic", "ollama"],
+  "max_attempts": 3
+}
+
+class RoutingPolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    version: str = Field(min_length=1)
+    candidates: tuple[str, ...] = Field(min_length=1)
+    max_attempts: int = Field(gt=0)`
+  },
+
+  routing_state: {
+    kicker: "состояние выполнения",
+    title: "RoutingState",
+    file: "app/domain/routing.py",
+    desc: `В текущем проекте модель возвращает ответ целиком. Если основной поставщик завершил запрос с ошибкой, Model Gateway ещё не успел передать пользователю какой-либо текст, поэтому может отправить запрос резервной модели.
+
+В будущем ситуация станет сложнее. При потоковой выдаче пользователь может уже получить начало ответа, а при использовании инструментов система может успеть создать заявку, отправить письмо или выполнить другую операцию. После этого обращаться к резервной модели опасно, потому что пользователь может получить два разных ответа, а внешнее действие может выполниться повторно.
+
+А для защиты от таких случаев мы добавили RoutingState. Он хранит два внутренних признака, первый это началась ли выдача ответа, а второй это было ли выполнено внешнее действие. Сейчас оба значения равны False, поэтому переключение разрешено. Если хотя бы один признак станет True, маршрутизатор остановится и вернёт ошибку без резервного вызова. Клиент не передаёт эти значения через HTTP — ими управляет только код приложения.`,
+    code: `class RoutingState(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    output_started: bool = False
+    external_action_completed: bool = False
+
+    @property
+    def can_switch(self) -> bool:
+        return not (
+            self.output_started
+            or self.external_action_completed
+        )`
+  },
+
+  model_router: {
+    kicker: "маршрутизатор",
+    title: "ModelRouter",
+    file: "app/gateway/routing.py",
+    desc: `ModelRouter получает уже созданные экземпляры ModelGateway и не создаёт клиентов OpenAI и Anthropic повторно. В конструкторе он ограничивает список значением max_attempts, запрещает повторение одного кандидата и сразу проверяет все используемые записи политики по реестру. Благодаря этому неправильная конфигурация обнаруживается при запуске приложения, а не после первого пользовательского запроса.
+
+Перед каждым вызовом метод _get_gateway() выполняет две проверки. Название из политики должно существовать среди подключённых шлюзов, а генерация текста в его профиле должна иметь состояние supported. Так политика не может обойти реестр и отправить запрос модели с неподтверждённой возможностью.
+
+Метод generate() последовательно перебирает проверенных кандидатов. Для каждого из них он создаёт GenerationRequest с названием модели из профиля и передаёт запрос в существующий шлюз. Успешный результат возвращается сразу, а после GatewayError вычисляется can_use_fallback. Переключение разрешается только для временной ошибки, при наличии следующего кандидата и безопасном внутреннем состоянии. То есть маршрутизатор обращается к кандидатам в том порядке, который указан в политике. Если основная модель отвечает успешно, результат сразу возвращается клиенту. Если она временно недоступна или ограничила частоту запросов, маршрутизатор переходит к следующему кандидату. При ошибке ключа, неправильных параметрах или проблеме в коде переключения не происходит.
+
+Повторно вызывать того же поставщика мы пока не будем. Каждая модель получает запрос не более одного раза, поэтому max_attempts ограничивает общее количество кандидатов, к которым может обратиться маршрутизатор.
+
+Пока маршрутизатор существует отдельно и ещё не вызывается из FastAPI, поэтому работа HTTP-сервиса не изменилась. В следующем шаге мы подключим его к существующим шлюзам, добавим новый маршрут POST /generate/auto и проверим основную и резервную ветви.`,
+    code: `class ModelRouter:
+    def __init__(self, gateways, policy) -> None:
+        self._gateways = gateways
+        self._policy = policy
+        self._candidates = policy.candidates[: policy.max_attempts]
+        if len(set(self._candidates)) != len(self._candidates):
+            raise RoutingConfigurationError(
+                "Политика содержит повторяющихся кандидатов"
+            )
+        for provider_name in self._candidates:
+            self._get_gateway(provider_name)
+
+    async def generate(self, request, state=None):
+        current_state = state or RoutingState()
+        attempts = []
+        for position, provider_name in enumerate(self._candidates):
+            gateway = self._get_gateway(provider_name)
+            generation_request = GenerationRequest(
+                model=gateway.capabilities.model,
+                messages=request.messages,
+                max_output_tokens=request.max_output_tokens,
+            )
+            try:
+                result = await gateway.generate(generation_request)
+            except GatewayError as error:
+                attempts.append(RoutingAttempt(
+                    provider=provider_name,
+                    status="failed",
+                    error=str(error),
+                ))
+                has_next_candidate = position + 1 < len(self._candidates)
+                can_use_fallback = (
+                    error.retryable
+                    and has_next_candidate
+                    and current_state.can_switch
+                )
+                if can_use_fallback:
+                    continue
+                raise
+            attempts.append(RoutingAttempt(
+                provider=provider_name, status="completed"))
+            return RoutedGenerationResult(
+                route_version=self._policy.version,
+                selected_provider=provider_name,
+                attempts=attempts,
+                result=result,
+            )
+        raise RoutingConfigurationError(
+            "Политика не содержит доступных попыток"
+        )`
+  },
+
+  routing_decision: {
+    kicker: "документ решения",
+    title: "decisions/routing-v2.md",
+    file: "decisions/routing-v2.md",
+    desc: `Отдельный документ для команды: приложение его не читает. Он сохраняет причины принятого решения и показывает, на основании каких измерений появился маршрут routing-v2. При изменении требований старые файлы не исправляются — создаётся следующая версия политики и решения.`,
+    code: `# Решение по маршрутизации routing-v2
+
+## Контекст
+В routing-v1 участниками были только внешние API OpenAI и Anthropic.
+Добавлен третий провайдер — ollama (qwen3:0.6b, локально).
+Отчёт: artifacts/model-comparison-v2.json.
+
+## Результаты замера
+| Провайдер | Точность | Задержка | Стоимость |
+|---|---|---|---|
+| openai    | 100%     | 1990 мс  | 0.052 RUB |
+| anthropic | 100%     | 1011 мс  | 0.364 RUB |
+| ollama    | 62.5%    | 116 мс   | 0 (локально) |
+
+## Решение
+openai → anthropic → ollama, max_attempts = 3.
+Локальная модель — последний резерв, не основной провайдер.
+
+## Основания
+62.5% точности против 100% — неприемлемо для основной модели,
+но как последний резерв при недоступности обоих API подходит.
+...`
+  },
+
+  routing_route: {
+    kicker: "маршрут",
+    title: "POST /generate/auto",
+    file: "app/api/routes/generation.py",
+    desc: `Создание настроек, реестра, клиентов и шлюзов осталось прежним, а изменился только тип словаря gateways, поскольку маршрутизатор получает названия кандидатов как обычные строки из JSON. Локальные шлюзы добавляются в словарь только при заполненных настройках.
+
+После создания шлюзов функция load_routing_policy() читает routing-v2.json, а затем создаётся один экземпляр ModelRouter. Эти действия выполняются при запуске приложения. Если файл политики повреждён, содержит повторяющихся кандидатов, ссылается на отсутствующий шлюз или на модель с неподтверждённой генерацией, сервис не запустится с неправильной конфигурацией.
+
+Прежние эндпоинты GET /models и POST /generate будут работать в прежнем режиме, чтобы можно было и дальше напрямую вызывать любую модель через ручной маршрут.
+
+А уже новый POST /generate/auto принимает RoutedGenerationRequest, поэтому в его теле нет названия модели. Маршрут передаёт запрос готовому маршрутизатору и при успехе возвращает версию политики, выбранного поставщика, список попыток и нормализованный результат. Временная недоступность всех разрешённых кандидатов приводит к ответу 503, неправильный запрос к 400, а неожиданная ошибка внешнего ответа к 502. Обработка RoutingConfigurationError оставлена как дополнительная защита, хотя известные ошибки политики уже проверяются при запуске приложения.
+
+Сейчас мы будем возвращать клиенту список всех попыток, чтобы через Swagger было видно, к каким поставщикам обращался маршрутизатор и какой из них успешно выполнил запрос. Но в реальных проектах внутренние ошибки и последовательность переключений обычно не включают в API-ответ, при этом все эти сведения сохраняют для разработчиков, а клиенту возвращают результат, общий статус и идентификатор запроса.
+
+И вот чтобы восстановить полный путь одного запроса, используют трассировку. Она показывает, через какие части системы прошёл запрос, сколько времени занял каждый этап, где произошла ошибка и было ли переключение на резервную модель. Например по трейсу (запись о прохождении запроса через компоненты системы) можно увидеть, что OpenAI вернула временную ошибку, после чего Anthropic успешно подготовила ответ. И в модуле 11 мы добавим OpenTelemetry, который поможет собирать такие пути запросов автоматически.`,
+    code: `@router.get("/models", response_model=list[ModelCapabilities])
+async def models() -> list[ModelCapabilities]:
+    return [gateway.capabilities for gateway in gateways.values()]
+
+
+@router.post("/generate/auto", response_model=RoutedGenerationResult)
+async def generate_automatically(
+    request: RoutedGenerationRequest,
+) -> RoutedGenerationResult:
+    try:
+        return await model_router.generate(request)
+    except RoutingConfigurationError as error:
+        raise provider_http_error(error, 500) from error
+    except ProviderRequestError as error:
+        raise provider_http_error(error, 400) from error
+    except (
+        ProviderRateLimitError,
+        ProviderUnavailableError,
+    ) as error:
+        raise provider_http_error(error, 503) from error
+    except GatewayError as error:
+        raise provider_http_error(error, 502) from error`
   }
 };
 

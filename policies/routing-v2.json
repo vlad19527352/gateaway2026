@@ -1,0 +1,9 @@
+{
+  "version": "routing-v2",
+  "candidates": [
+    "openai",
+    "anthropic",
+    "ollama"
+  ],
+  "max_attempts": 3
+}

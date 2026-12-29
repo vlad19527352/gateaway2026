@@ -1,52 +1,93 @@
-from typing import Literal  # Literal ограничивает допустимые значения параметра provider
+from typing import Literal
 
-from anthropic import AsyncAnthropic  # Асинхронный клиент Anthropic
-from fastapi import APIRouter, HTTPException, Query  # Маршрутизатор, HTTP-ошибка и параметр из строки запроса
-from openai import AsyncOpenAI  # Асинхронный клиент OpenAI
+from anthropic import AsyncAnthropic
+from fastapi import APIRouter, HTTPException, Query
+from openai import AsyncOpenAI
 
-from app.container import registry, settings  # Настройки и реестр моделей, собранные один раз при импорте
-from app.domain.errors import (  # Общие категории ошибок шлюза
+from app.config import load_settings
+from app.domain.capabilities import ModelCapabilities
+from app.domain.errors import (
     GatewayError,
     ProviderRateLimitError,
     ProviderRequestError,
     ProviderUnavailableError,
+    RoutingConfigurationError,
     UnsupportedModelError,
 )
-from app.domain.models import GenerationRequest, GenerationResult  # Общие модели запроса и ответа
-from app.gateway.service import ModelGateway  # Шлюз, связывающий запрос с адаптером поставщика
-from app.providers.anthropic_provider import AnthropicProvider  # Адаптер Anthropic
-from app.providers.openai_provider import OpenAIProvider  # Адаптер OpenAI
+from app.domain.models import GenerationRequest, GenerationResult
+from app.domain.routing import (
+    RoutedGenerationRequest,
+    RoutedGenerationResult,
+)
+from app.gateway.model_registry import build_model_registry
+from app.gateway.routing import ModelRouter, load_routing_policy
+from app.gateway.service import ModelGateway
+from app.providers.anthropic_provider import AnthropicProvider
+from app.providers.chat_completions_provider import ChatCompletionsProvider
+from app.providers.ollama_provider import OllamaProvider
+from app.providers.openai_provider import OpenAIProvider
 
 
-ProviderName = Literal["openai", "anthropic"]  # Допустимые значения provider (FastAPI покажет их в Swagger)
+ProviderName = Literal["openai", "anthropic", "ollama", "vllm"]
 
-gateways: dict[ProviderName, ModelGateway] = {  # Два полностью собранных пути генерации
-    "openai": ModelGateway(  # Путь через OpenAI Responses API
-        OpenAIProvider(  # Адаптер получает настроенный клиент
-            AsyncOpenAI(  # Клиент OpenAI (или ProxyAPI для OpenAI)
+settings = load_settings()
+model_registry = build_model_registry(
+    openai_model=settings.openai_model,
+    anthropic_model=settings.anthropic_model,
+    ollama_model=settings.ollama_model,
+    vllm_model=settings.vllm_model,
+)
+
+gateways: dict[str, ModelGateway] = {
+    "openai": ModelGateway(
+        OpenAIProvider(
+            AsyncOpenAI(
                 api_key=settings.openai_api_key,
                 base_url=settings.openai_base_url,
             )
         ),
-        registry["openai"],  # Профиль модели OpenAI из реестра
+        capabilities=model_registry["openai"],
     ),
-    "anthropic": ModelGateway(  # Путь через Anthropic Messages API
-        AnthropicProvider(  # Адаптер получает настроенный клиент
-            AsyncAnthropic(  # Клиент Anthropic (или ProxyAPI для Anthropic)
+    "anthropic": ModelGateway(
+        AnthropicProvider(
+            AsyncAnthropic(
                 api_key=settings.anthropic_api_key,
                 base_url=settings.anthropic_base_url,
             )
         ),
-        registry["anthropic"],  # Профиль модели Anthropic из реестра
+        capabilities=model_registry["anthropic"],
     ),
 }
 
-router = APIRouter(prefix="/v1", tags=["generation"])  # Группа маршрутов генерации: все пути с префиксом /v1
+if settings.ollama_base_url and settings.ollama_model:  # Локальный провайдер Ollama подключается только при заполненных настройках
+    gateways["ollama"] = ModelGateway(
+        OllamaProvider(base_url=settings.ollama_base_url),
+        capabilities=model_registry["ollama"],
+    )
+
+if settings.vllm_base_url and settings.vllm_model:  # Модель на GPU-сервере через vLLM — по тем же правилам
+    gateways["vllm"] = ModelGateway(
+        ChatCompletionsProvider(
+            AsyncOpenAI(
+                api_key=settings.vllm_api_key or "not-needed",  # vLLM без --api-key ключ не проверяет, но SDK требует непустой
+                base_url=settings.vllm_base_url,
+            ),
+            name="vllm",
+        ),
+        capabilities=model_registry["vllm"],
+    )
+
+model_router = ModelRouter(
+    gateways=gateways,
+    policy=load_routing_policy(),
+)
+
+router = APIRouter(tags=["generation"])
 
 
-def provider_http_error(  # Единое тело ошибки для всех поставщиков
-    error: GatewayError,  # Ошибка шлюза с безопасным сообщением
-    status_code: int,  # HTTP-код, который вернём клиенту
+def provider_http_error(
+    error: GatewayError,
+    status_code: int,
 ) -> HTTPException:
     return HTTPException(
         status_code=status_code,
@@ -57,22 +98,57 @@ def provider_http_error(  # Единое тело ошибки для всех �
     )
 
 
-@router.post("/generate", response_model=GenerationResult)  # POST /v1/generate с ответом GenerationResult
+@router.get("/models", response_model=list[ModelCapabilities])
+async def models() -> list[ModelCapabilities]:
+    return [gateway.capabilities for gateway in gateways.values()]
+
+
+@router.post("/generate", response_model=GenerationResult)
 async def generate(
-    request: GenerationRequest,  # Тело запроса проверяется Pydantic
-    provider: ProviderName = Query(...),  # Поставщик обязателен и ограничен типом ProviderName
+    request: GenerationRequest,
+    provider: ProviderName = Query(...),
 ) -> GenerationResult:
+    gateway = gateways.get(provider)
+    if gateway is None:  # Провайдер не настроен в .env — понятная ошибка вместо KeyError
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "message": f"Поставщик {provider} не настроен в Model Gateway",
+                "retryable": False,
+            },
+        )
     try:
-        return await gateways[provider].generate(request)  # Передаём запрос выбранному шлюзу
-    except (
-        UnsupportedModelError,
-        ProviderRequestError,
-    ) as error:  # Ошибка параметров — вина клиента
+        return await gateway.generate(request)
+    except UnsupportedModelError as error:
+        raise provider_http_error(error, 400) from error
+    except ProviderRequestError as error:
         raise provider_http_error(error, 400) from error
     except (
         ProviderRateLimitError,
         ProviderUnavailableError,
-    ) as error:  # Временные проблемы поставщика
+    ) as error:
         raise provider_http_error(error, 503) from error
-    except GatewayError as error:  # Прочие известные ошибки внешнего вызова
+    except GatewayError as error:
+        raise provider_http_error(error, 502) from error
+
+
+@router.post(
+    "/generate/auto",
+    response_model=RoutedGenerationResult,
+)
+async def generate_automatically(
+    request: RoutedGenerationRequest,
+) -> RoutedGenerationResult:
+    try:
+        return await model_router.generate(request)
+    except RoutingConfigurationError as error:
+        raise provider_http_error(error, 500) from error
+    except ProviderRequestError as error:
+        raise provider_http_error(error, 400) from error
+    except (
+        ProviderRateLimitError,
+        ProviderUnavailableError,
+    ) as error:
+        raise provider_http_error(error, 503) from error
+    except GatewayError as error:
         raise provider_http_error(error, 502) from error

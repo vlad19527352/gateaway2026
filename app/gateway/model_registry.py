@@ -8,44 +8,29 @@ from app.domain.capabilities import (
 def build_model_registry(
     openai_model: str,
     anthropic_model: str,
-    ollama_model: str | None = None,
-    vllm_model: str | None = None,
+    ollama_model: str,
 ) -> dict[str, ModelCapabilities]:
-    verified_text_generation = CapabilityInfo(
+    verified_external_generation = CapabilityInfo(
         declared=True,
         verified=CapabilityState.SUPPORTED,
-        note="Проверено настоящим запросом в разделе 1.3",
+        note="Проверено настоящими запросами в разделе 1.3",
+    )
+    verified_local_generation = CapabilityInfo(
+        declared=True,
+        verified=CapabilityState.SUPPORTED,
+        note="Проверено через локальный API Ollama в разделе 2.2",
     )
     declared_but_not_verified = CapabilityInfo(
         declared=True,
         verified=CapabilityState.UNKNOWN,
-        note=(
-            "Возможность описана поставщиком, но ещё не проверена "
-            "для выбранной модели через текущий адрес API"
-        ),
-    )
-    local_not_verified = CapabilityInfo(
-        declared=True,
-        verified=CapabilityState.UNKNOWN,
-        note=(
-            "Модель с открытыми весами зарегистрирована, "
-            "но генерация текста ещё не проверена настоящим запросом"
-        ),
-    )
-    ollama_verified_text_generation = CapabilityInfo(
-        declared=True,
-        verified=CapabilityState.SUPPORTED,
-        note=(
-            "Проверено запросом через /generate?provider=ollama 30.12.2026: "
-            "qwen3:0.6b вернула категорию delivery за 2 выходных токена"
-        ),
+        note="Возможность описана, но ещё не проверена в текущей конфигурации",
     )
 
-    registry: dict[str, ModelCapabilities] = {
+    return {
         "openai": ModelCapabilities(
             provider="openai",
             model=openai_model,
-            text_generation=verified_text_generation,
+            text_generation=verified_external_generation,
             structured_output=declared_but_not_verified,
             tools=declared_but_not_verified,
             streaming=declared_but_not_verified,
@@ -53,31 +38,17 @@ def build_model_registry(
         "anthropic": ModelCapabilities(
             provider="anthropic",
             model=anthropic_model,
-            text_generation=verified_text_generation,
+            text_generation=verified_external_generation,
+            structured_output=declared_but_not_verified,
+            tools=declared_but_not_verified,
+            streaming=declared_but_not_verified,
+        ),
+        "ollama": ModelCapabilities(
+            provider="ollama",
+            model=ollama_model,
+            text_generation=verified_local_generation,
             structured_output=declared_but_not_verified,
             tools=declared_but_not_verified,
             streaming=declared_but_not_verified,
         ),
     }
-
-    if ollama_model is not None:  # Локальная модель Ollama появляется в реестре только при наличии настроек
-        registry["ollama"] = ModelCapabilities(
-            provider="ollama",
-            model=ollama_model,
-            text_generation=ollama_verified_text_generation,
-            structured_output=local_not_verified,
-            tools=local_not_verified,
-            streaming=local_not_verified,
-        )
-
-    if vllm_model is not None:  # Модель на GPU-сервере через vLLM — по той же схеме
-        registry["vllm"] = ModelCapabilities(
-            provider="vllm",
-            model=vllm_model,
-            text_generation=local_not_verified,
-            structured_output=local_not_verified,
-            tools=local_not_verified,
-            streaming=local_not_verified,
-        )
-
-    return registry

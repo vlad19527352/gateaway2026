@@ -132,7 +132,6 @@
   .node.provider-openai { border-left: 3px solid var(--green); }
   .node.provider-anthropic { border-left: 3px solid var(--amber); }
   .node.provider-ollama { border-left: 3px solid var(--accent); }
-  .node.provider-vllm { border-left: 3px solid var(--accent-2); }
   .node.external { border-style: dashed; }
   .node.aux { border-left: 3px solid var(--accent-2); }
 
@@ -278,11 +277,11 @@
     <div class="card">
       <div class="num">Шаг 6</div>
       <h4>Модели с открытыми весами</h4>
-      <p>Добавлены провайдеры <code class="inline">ollama</code> (qwen3:0.6b, нативный
-        <code class="inline">/api/chat</code>, <code class="inline">think: false</code>) и
-        <code class="inline">vllm</code> (OpenAI-совместимый <code class="inline">/v1/chat/completions</code>).
-        Настройки локальных провайдеров необязательны: пара переменных или ничего.
-        Оценка трёх подходов — в <code class="inline">artifacts/model-comparison-v2.json</code>.</p>
+      <p>Добавлен провайдер <code class="inline">ollama</code> (qwen3:0.6b, нативный
+        <code class="inline">/api/chat</code>, <code class="inline">think: false</code>):
+        настройки <code class="inline">OLLAMA_MODEL</code>/<code class="inline">OLLAMA_BASE_URL</code>
+        обязательны, как и остальные восемь переменных. Оценка трёх подходов — в
+        <code class="inline">artifacts/model-comparison-v2.json</code>.</p>
     </div>
   </div>
 
@@ -328,7 +327,7 @@
       <div class="row">
         <div class="node" tabindex="0" data-key="gateways">
           <div class="n-title">gateways: dict</div>
-          <div class="n-file">"openai" | "anthropic" | "ollama" | "vllm" → ModelGateway</div>
+          <div class="n-file">"openai" | "anthropic" | "ollama" → ModelGateway</div>
         </div>
         <div class="node small" tabindex="0" data-key="provider_http_error">
           <div class="n-title">provider_http_error()</div>
@@ -360,10 +359,6 @@
           <div class="n-title">OllamaProvider</div>
           <div class="n-file">app/providers/ollama_provider.py</div>
         </div>
-        <div class="node provider-vllm" tabindex="0" data-key="vllm_provider">
-          <div class="n-title">ChatCompletionsProvider</div>
-          <div class="n-file">app/providers/chat_completions_provider.py</div>
-        </div>
       </div>
       <div class="arrow">↓</div>
 
@@ -381,10 +376,6 @@
           <div class="n-title">httpx2.AsyncClient</div>
           <div class="n-file">OLLAMA_BASE_URL</div>
         </div>
-        <div class="node small" tabindex="0" data-key="vllm_client">
-          <div class="n-title">AsyncOpenAI</div>
-          <div class="n-file">VLLM_BASE_URL + VLLM_API_KEY</div>
-        </div>
       </div>
       <div class="arrow">↓</div>
 
@@ -401,10 +392,6 @@
         <div class="node external" tabindex="0" data-key="ollama_server">
           <div class="n-title">Ollama (локально)</div>
           <div class="n-file">POST /api/chat</div>
-        </div>
-        <div class="node external" tabindex="0" data-key="vllm_server">
-          <div class="n-title">vLLM (GPU-сервер)</div>
-          <div class="n-file">POST /v1/chat/completions</div>
         </div>
       </div>
 
@@ -519,8 +506,7 @@
 │       ├── errors.py                  <span class="cm"># translate_sdk_error()</span>
 │       ├── openai_provider.py         <span class="cm"># Responses API</span>
 │       ├── anthropic_provider.py      <span class="cm"># Messages API</span>
-│       ├── ollama_provider.py         <span class="cm"># нативный /api/chat, think: false</span>
-│       └── chat_completions_provider.py <span class="cm"># OpenAI-совместимый API (vLLM)</span>
+│       └── ollama_provider.py         <span class="cm"># нативный /api/chat, think: false</span>
 ├── <span class="dir">prompts/</span>
 │   └── support-classifier-v1.txt   <span class="cm"># промпт классификатора</span>
 ├── <span class="dir">evals/</span>
@@ -565,12 +551,12 @@
       <tr>
         <td><code class="inline">POST /generate?provider=ollama</code></td>
         <td>Через OllamaProvider → локальный <code class="inline">/api/chat</code></td>
-        <td><span class="ok">200</span>, <code class="inline">qwen3:0.6b</code>, 120/2/122, <code class="inline">stop</code></td>
+        <td><span class="ok">200</span>, <code class="inline">qwen3:0.6b</code>, 54/22/76, <code class="inline">stop</code></td>
       </tr>
       <tr>
-        <td><code class="inline">POST /generate?provider=vllm</code></td>
-        <td>Провайдер не настроен (<code class="inline">VLLM_*</code> пусты)</td>
-        <td><span class="warn">400</span> — поставщик не настроен в Model Gateway</td>
+        <td><code class="inline">POST /generate?provider=ollama</code> (Ollama остановлена)</td>
+        <td>Сетевая ошибка локального сервера</td>
+        <td><span class="warn">503</span> — «Поставщик ollama временно недоступен», <code class="inline">retryable: true</code></td>
       </tr>
       <tr>
         <td><code class="inline">POST /v1/generate?provider=gemini</code></td>
@@ -604,13 +590,6 @@
           <code class="inline">keep_alive: "5m"</code>, <code class="inline">options.num_predict</code>;
           ответ: <code class="inline">message.content</code>, <code class="inline">done_reason</code>,
           <code class="inline">prompt_eval_count</code>/<code class="inline">eval_count</code></td>
-      </tr>
-      <tr>
-        <td>vLLM (GPU-сервер)</td>
-        <td><code class="inline">vllm serve &lt;модель&gt; --host ... --port ...</code></td>
-        <td><code class="inline">/v1/chat/completions</code> (OpenAI-совместимый)</td>
-        <td><code class="inline">AsyncOpenAI</code> + <code class="inline">ChatCompletionsProvider</code>,
-          <code class="inline">max_tokens</code>, <code class="inline">stream: false</code></td>
       </tr>
     </tbody>
   </table>
@@ -759,8 +738,13 @@ async def generate(
     kicker: "сборка",
     title: "Словарь gateways",
     file: "app/api/routes/generation.py",
-    desc: "При импорте модуля читает настройки и собирает пути клиент → адаптер → ModelGateway. Внешние провайдеры (openai, anthropic) обязательны, а локальные (ollama, vllm) регистрируются только при заполненной паре переменных в .env. Если провайдер не настроен, POST /generate?provider=... вернёт 400 с понятным сообщением.",
+    desc: "При импорте модуля читает настройки и собирает три пути клиент → адаптер → ModelGateway. Все восемь переменных обязательны, поэтому ollama-шлюз создаётся всегда вместе с openai и anthropic. Если вызвать /generate с провайдером не из Literal, FastAPI вернёт 422.",
     code: `settings = load_settings()
+model_registry = build_model_registry(
+    openai_model=settings.openai_model,
+    anthropic_model=settings.anthropic_model,
+    ollama_model=settings.ollama_model,
+)
 
 gateways: dict[str, ModelGateway] = {
     "openai": ModelGateway(
@@ -781,25 +765,16 @@ gateways: dict[str, ModelGateway] = {
         ),
         capabilities=model_registry["anthropic"],
     ),
-}
-
-if settings.ollama_base_url and settings.ollama_model:
-    gateways["ollama"] = ModelGateway(
-        OllamaProvider(base_url=settings.ollama_base_url),
-        capabilities=model_registry["ollama"],
-    )
-
-if settings.vllm_base_url and settings.vllm_model:
-    gateways["vllm"] = ModelGateway(
-        ChatCompletionsProvider(
-            AsyncOpenAI(
-                api_key=settings.vllm_api_key or "not-needed",
-                base_url=settings.vllm_base_url,
-            ),
-            name="vllm",
+    "ollama": ModelGateway(
+        OllamaProvider(
+            httpx.AsyncClient(
+                base_url=settings.ollama_base_url,
+                timeout=120.0,
+            )
         ),
-        capabilities=model_registry["vllm"],
-    )`
+        capabilities=model_registry["ollama"],
+    ),
+}`
   },
 
   provider_http_error: {
@@ -945,7 +920,7 @@ if settings.vllm_base_url and settings.vllm_model:
     kicker: "адаптер",
     title: "OllamaProvider",
     file: "app/providers/ollama_provider.py",
-    desc: "Адаптер нативного API Ollama. Преобразует GenerationRequest в тело /api/chat: stream: false (один JSON вместо потока), think: false (без блока рассуждений), keep_alive и options.num_predict из max_output_tokens. Разбирает message.content, done_reason и счётчики prompt_eval_count/eval_count; сетевые ошибки и 5xx превращает в ProviderUnavailableError, 4xx — в ProviderRequestError.",
+    desc: "Адаптер нативного API Ollama. Конструктор принимает готовый httpx2.AsyncClient, а не адрес: адрес задаётся при создании клиента из настроек. Преобразует GenerationRequest в тело /api/chat: stream: false (один JSON вместо потока), think: false (без блока рассуждений), keep_alive: 5m и options.num_predict из max_output_tokens. Разбирает message.content, done_reason и счётчики prompt_eval_count/eval_count; сетевые ошибки и 5xx превращает в ProviderUnavailableError, 4xx — в ProviderRequestError, пустой текст или битый ответ — в InvalidProviderResponseError.",
     code: `payload = {
     "model": request.model,
     "messages": [
@@ -958,21 +933,6 @@ if settings.vllm_base_url and settings.vllm_model:
     "options": {"num_predict": request.max_output_tokens},
 }
 response = await self._client.post("/api/chat", json=payload)`
-  },
-
-  vllm_provider: {
-    kicker: "адаптер",
-    title: "ChatCompletionsProvider",
-    file: "app/providers/chat_completions_provider.py",
-    desc: "Адаптер OpenAI-совместимого Chat Completions API для vLLM. В отличие от OpenAIProvider ходит не в /responses, а в chat.completions.create: системные сообщения остаются в общем списке messages. Возвращает GenerationResult из choices[0].message.content, finish_reason и usage.",
-    code: `response = await self._client.chat.completions.create(
-    model=request.model,
-    messages=[...],
-    max_tokens=request.max_output_tokens,
-    stream=False,
-)
-choice = response.choices[0]
-text = choice.message.content`
   },
 
   openai_client: {
@@ -1001,30 +961,11 @@ text = choice.message.content`
     kicker: "клиент",
     title: "httpx2.AsyncClient → Ollama",
     file: "app/api/routes/generation.py",
-    desc: "Ollama не требует ключа: адаптер получает httpx2.AsyncClient с base_url из OLLAMA_BASE_URL и таймаутом 120 с. Провайдер регистрируется, только если в .env заданы обе переменные — OLLAMA_BASE_URL и OLLAMA_MODEL.",
-    code: `if settings.ollama_base_url and settings.ollama_model:
-    gateways["ollama"] = ModelGateway(
-        OllamaProvider(base_url=settings.ollama_base_url),
-        capabilities=model_registry["ollama"],
-    )`
-  },
-
-  vllm_client: {
-    kicker: "клиент",
-    title: "AsyncOpenAI → vLLM",
-    file: "app/api/routes/generation.py",
-    desc: "vLLM предоставляет OpenAI-совместимый API, поэтому используется обычный AsyncOpenAI с base_url на GPU-сервер. Если vLLM запущен с --api-key, ключ берётся из VLLM_API_KEY; иначе подставляется заглушка not-needed.",
-    code: `if settings.vllm_base_url and settings.vllm_model:
-    gateways["vllm"] = ModelGateway(
-        ChatCompletionsProvider(
-            AsyncOpenAI(
-                api_key=settings.vllm_api_key or "not-needed",
-                base_url=settings.vllm_base_url,
-            ),
-            name="vllm",
-        ),
-        capabilities=model_registry["vllm"],
-    )`
+    desc: "Ollama не требует ключа: адаптер получает httpx2.AsyncClient с base_url из OLLAMA_BASE_URL и таймаутом 120 с. Адрес берётся из настроек, поэтому переезд Ollama на отдельный сервер — это изменение одной переменной .env, а не кода.",
+    code: `httpx.AsyncClient(
+    base_url=settings.ollama_base_url,
+    timeout=120.0,
+)`
   },
 
   external: {
@@ -1070,25 +1011,11 @@ POST {ANTHROPIC_BASE_URL}/v1/messages
 }`
   },
 
-  vllm_server: {
-    kicker: "GPU-сервер",
-    title: "vLLM (OpenAI-совместимый)",
-    file: "POST /v1/chat/completions",
-    desc: "Сервер запуска модели на выделенном GPU. Предоставляет OpenAI-совместимый /v1/chat/completions, поэтому адаптер ChatCompletionsProvider не зависит от внутренностей vLLM. В этом учебном запуске провайдер настроен, но ещё не проверен настоящим запросом (text_generation: unknown).",
-    code: `POST {VLLM_BASE_URL}/chat/completions
-{
-  "model": "...",
-  "messages": [{"role": "user", "content": "..."}],
-  "max_tokens": 100,
-  "stream": false
-}`
-  },
-
   config: {
     kicker: "общий модуль",
     title: "load_settings()",
     file: "app/config.py",
-    desc: "Читает .env через python-dotenv, проверяет обязательные переменные OpenAI и Anthropic, а также пары необязательных настроек локальных провайдеров. OLLAMA_BASE_URL/OLLAMA_MODEL и VLLM_BASE_URL/VLLM_MODEL задаются либо обе, либо ни одной: провайдер включается только целиком. При нехватке переменных приложение падает при старте, а не на первом платном запросе.",
+    desc: "Читает .env через python-dotenv, проверяет все восемь переменных (включая OLLAMA_MODEL и OLLAMA_BASE_URL) и возвращает неизменяемый Settings. При нехватке переменных приложение падает при старте и называет отсутствующие имена, а не на первом платном запросе.",
     code: `@dataclass(frozen=True, slots=True)
 class Settings:
     openai_api_key: str
@@ -1097,6 +1024,8 @@ class Settings:
     anthropic_model: str
     openai_base_url: str
     anthropic_base_url: str
+    ollama_model: str
+    ollama_base_url: str
 
 def load_settings() -> Settings:
     load_dotenv()
@@ -1107,6 +1036,8 @@ def load_settings() -> Settings:
         "ANTHROPIC_MODEL": os.getenv("ANTHROPIC_MODEL", ""),
         "OPENAI_BASE_URL": os.getenv("OPENAI_BASE_URL", ""),
         "ANTHROPIC_BASE_URL": os.getenv("ANTHROPIC_BASE_URL", ""),
+        "OLLAMA_MODEL": os.getenv("OLLAMA_MODEL", ""),
+        "OLLAMA_BASE_URL": os.getenv("OLLAMA_BASE_URL", ""),
     }
     missing = [name for name, value in values.items() if not value]
     if missing:
@@ -1120,6 +1051,8 @@ def load_settings() -> Settings:
         anthropic_model=values["ANTHROPIC_MODEL"],
         openai_base_url=values["OPENAI_BASE_URL"],
         anthropic_base_url=values["ANTHROPIC_BASE_URL"],
+        ollama_model=values["OLLAMA_MODEL"],
+        ollama_base_url=values["OLLAMA_BASE_URL"],
     )`
   },
 

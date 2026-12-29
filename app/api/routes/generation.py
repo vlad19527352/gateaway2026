@@ -1,5 +1,6 @@
 from typing import Literal
 
+import httpx2 as httpx
 from anthropic import AsyncAnthropic
 from fastapi import APIRouter, HTTPException, Query
 from openai import AsyncOpenAI
@@ -23,19 +24,17 @@ from app.gateway.model_registry import build_model_registry
 from app.gateway.routing import ModelRouter, load_routing_policy
 from app.gateway.service import ModelGateway
 from app.providers.anthropic_provider import AnthropicProvider
-from app.providers.chat_completions_provider import ChatCompletionsProvider
 from app.providers.ollama_provider import OllamaProvider
 from app.providers.openai_provider import OpenAIProvider
 
 
-ProviderName = Literal["openai", "anthropic", "ollama", "vllm"]
+ProviderName = Literal["openai", "anthropic", "ollama"]
 
 settings = load_settings()
 model_registry = build_model_registry(
     openai_model=settings.openai_model,
     anthropic_model=settings.anthropic_model,
     ollama_model=settings.ollama_model,
-    vllm_model=settings.vllm_model,
 )
 
 gateways: dict[str, ModelGateway] = {
@@ -57,25 +56,16 @@ gateways: dict[str, ModelGateway] = {
         ),
         capabilities=model_registry["anthropic"],
     ),
-}
-
-if settings.ollama_base_url and settings.ollama_model:  # Локальный провайдер Ollama подключается только при заполненных настройках
-    gateways["ollama"] = ModelGateway(
-        OllamaProvider(base_url=settings.ollama_base_url),
-        capabilities=model_registry["ollama"],
-    )
-
-if settings.vllm_base_url and settings.vllm_model:  # Модель на GPU-сервере через vLLM — по тем же правилам
-    gateways["vllm"] = ModelGateway(
-        ChatCompletionsProvider(
-            AsyncOpenAI(
-                api_key=settings.vllm_api_key or "not-needed",  # vLLM без --api-key ключ не проверяет, но SDK требует непустой
-                base_url=settings.vllm_base_url,
-            ),
-            name="vllm",
+    "ollama": ModelGateway(
+        OllamaProvider(
+            httpx.AsyncClient(
+                base_url=settings.ollama_base_url,
+                timeout=120.0,
+            )
         ),
-        capabilities=model_registry["vllm"],
-    )
+        capabilities=model_registry["ollama"],
+    ),
+}
 
 model_router = ModelRouter(
     gateways=gateways,

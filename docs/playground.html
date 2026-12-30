@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Model Gateway — интерактивный стенд</title>
+<style>
+  :root {
+    --bg: #16233a;
+    --panel: #1d2d47;
+    --panel-2: #243654;
+    --border: #3a4f74;
+    --text: #e8eef7;
+    --muted: #a3b3c9;
+    --accent: #38bdf8;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --code-bg: #121d31;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    line-height: 1.5;
+  }
+  a { color: var(--accent); }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 24px 20px 64px; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  h1 span { color: var(--accent); }
+  p.sub { color: var(--muted); margin: 0 0 20px; font-size: 14px; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 20px;
+  }
+  .panel-title { font-size: 14px; color: var(--muted); margin-bottom: 10px; }
+  label { display: block; font-size: 14px; color: var(--muted); margin: 0 0 6px; }
+  select, textarea, input {
+    width: 100%;
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 15px;
+    font-family: inherit;
+  }
+  textarea { min-height: 110px; resize: vertical; }
+  .row { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-end; }
+  .row > div { flex: 1 1 220px; }
+  .field { margin-bottom: 16px; }
+  button {
+    background: var(--accent);
+    color: #0b1526;
+    border: 0;
+    border-radius: 8px;
+    padding: 12px 22px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:disabled { opacity: 0.6; cursor: default; }
+  button.secondary {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  .out { white-space: pre-wrap; }
+  .meta { color: var(--muted); font-size: 13px; margin-top: 10px; }
+  .error { color: var(--red); }
+  .badge {
+    display: inline-block;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-size: 12px;
+    margin: 0 6px 6px 0;
+    color: var(--accent);
+  }
+  .badge.ok { color: var(--green); border-color: rgba(52, 211, 153, 0.6); }
+  .badge.warn { color: var(--amber); border-color: rgba(251, 191, 36, 0.6); }
+  .badge.bad { color: var(--red); border-color: rgba(248, 113, 113, 0.6); }
+  .badge.dim { color: var(--muted); }
+  .hidden { display: none; }
+  details { margin-top: 14px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+  .raw {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    font-size: 12px;
+    max-height: 320px;
+    overflow: auto;
+    margin-top: 8px;
+  }
+  .hist-item {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    cursor: pointer;
+  }
+  .hist-item:hover { border-color: var(--accent); }
+  .hist-head { font-size: 13px; color: var(--muted); }
+  .hist-text {
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .api-warn {
+    border: 1px solid rgba(251, 191, 36, 0.6);
+    background: rgba(251, 191, 36, 0.08);
+    color: var(--text);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 20px;
+    font-size: 14px;
+  }
+  .api-warn code {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 1px 6px;
+    font-family: Consolas, monospace;
+    font-size: 12.5px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Model <span>Gateway</span> — стенд</h1>
+  <p class="sub">Выберите режим, введите запрос и получите ответ. Документация API — <a href="/docs" target="_blank" rel="noopener" id="docsLink">/docs</a>.</p>
+
+  <div class="api-warn hidden" id="apiWarn">
+    <strong>Сервер API не запущен.</strong> Стенд ищет шлюз на <code>http://127.0.0.1:8000</code>.
+    Запустите его локально и обновите страницу:
+    <div style="margin-top:8px;"><code>cd C:\Users\Vladimir\stepic26</code></div>
+    <div style="margin-top:6px;"><code>.venv\Scripts\activate</code></div>
+    <div style="margin-top:6px;"><code>uvicorn app.main:app --reload</code></div>
+  </div>
+
+  <div class="panel">
+    <div class="row">
+      <div class="field">
+        <label for="mode">Режим</label>
+        <select id="mode">
+          <option value="auto">Авто-маршрутизация (/generate/auto)</option>
+          <option value="manual">Конкретный провайдер (/generate)</option>
+        </select>
+      </div>
+      <div class="field hidden" id="providerField">
+        <label for="provider">Провайдер</label>
+        <select id="provider"></select>
+      </div>
+    </div>
+
+    <div class="field hidden" id="capField">
+      <label>Возможности модели</label>
+      <div id="caps"></div>
+    </div>
+
+    <div class="field">
+      <label for="system">System-сообщение (необязательно)</label>
+      <textarea id="system" style="min-height: 60px;" placeholder="Например: Отвечай кратко, в одном предложении."></textarea>
+    </div>
+
+    <div class="field">
+      <label for="prompt">Запрос</label>
+      <textarea id="prompt" placeholder="Напишите, что спросить у модели...">Привет! Расскажи в двух предложениях, что такое шлюз для языковых моделей.</textarea>
+    </div>
+
+    <div class="row">
+      <div class="field" style="max-width: 220px;">
+        <label for="maxTokens">max_output_tokens</label>
+        <input id="maxTokens" type="number" value="256" min="1">
+      </div>
+      <div class="field" style="flex: 0 0 auto; display: flex; gap: 10px;">
+        <button id="send">Отправить</button>
+        <button id="clear" class="secondary">Сбросить</button>
+      </div>
+    </div>
+    <div class="meta">Подсказка: Ctrl+Enter отправляет запрос.</div>
+  </div>
+
+  <div class="panel hidden" id="resultPanel">
+    <div id="meta"></div>
+    <div class="out" id="answer"></div>
+    <details id="rawDetails">
+      <summary>Сырой ответ API</summary>
+      <pre class="out raw" id="raw"></pre>
+    </details>
+  </div>
+
+  <div class="panel hidden" id="historyPanel">
+    <div class="panel-title">История (последние 5) — клик восстанавливает результат</div>
+    <div id="history"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const modeEl = $("mode");
+const providerField = $("providerField");
+const providerEl = $("provider");
+const capField = $("capField");
+const capsEl = $("caps");
+const systemEl = $("system");
+const promptEl = $("prompt");
+const maxTokensEl = $("maxTokens");
+const sendBtn = $("send");
+const clearBtn = $("clear");
+const resultPanel = $("resultPanel");
+const metaEl = $("meta");
+const answerEl = $("answer");
+const rawEl = $("raw");
+const historyPanel = $("historyPanel");
+const historyEl = $("history");
+const apiWarn = $("apiWarn");
+
+const HISTORY_KEY = "mg_history_v1";
+const HISTORY_LIMIT = 5;
+const CAP_CLASS = { supported: "ok", limited: "warn", unsupported: "bad", unknown: "dim" };
+const LOCAL_API = "http://127.0.0.1:8000";
+
+let models = [];
+let apiBase = "";
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function badge(text, cls) {
+  return `<span class="badge ${cls || ""}">${escapeHtml(text)}</span>`;
+}
+
+// Ищем работающий API: сначала текущий origin (когда страницу отдаёт сам FastAPI),
+// затем локальный сервер (когда страница открыта как статика, например с GitHub Pages).
+async function detectApi() {
+  const candidates = [];
+  if (location.protocol === "http:" || location.protocol === "https:") candidates.push(location.origin);
+  if (!candidates.includes(LOCAL_API)) candidates.push(LOCAL_API);
+
+  for (const base of candidates) {
+    try {
+      const res = await fetch(base + "/models", { method: "GET" });
+      if (res.ok) {
+        apiBase = base;
+        return true;
+      }
+    } catch (e) {}
+  }
+  apiBase = "";
+  return false;
+}
+
+async function loadModels() {
+  const ok = await detectApi();
+  apiWarn.classList.toggle("hidden", ok);
+  if (!ok) {
+    models = [];
+    providerEl.innerHTML = "";
+    return;
+  }
+  const res = await fetch(apiBase + "/models");
+  models = await res.json();
+  providerEl.innerHTML = models
+    .map(m => `<option value="${m.provider}">${m.provider} — ${m.model}</option>`)
+    .join("");
+  renderCaps();
+}
+
+function currentModel() {
+  return models.find(m => m.provider === providerEl.value);
+}
+
+function renderCaps() {
+  if (modeEl.value !== "manual") {
+    capField.classList.add("hidden");
+    return;
+  }
+  const m = currentModel();
+  if (!m) return;
+  const features = ["text_generation", "structured_output", "tools", "streaming"];
+  capsEl.innerHTML = features.map(f => {
+    const info = m[f] || {};
+    const state = info.verified || "unknown";
+    return badge(f + ": " + state, "cap " + (CAP_CLASS[state] || "dim"));
+  }).join("");
+  capField.classList.remove("hidden");
+}
+
+modeEl.addEventListener("change", () => {
+  providerField.classList.toggle("hidden", modeEl.value !== "manual");
+  renderCaps();
+});
+providerEl.addEventListener("change", renderCaps);
+
+function showResult({ badgesHtml, metaLine, answer, raw }) {
+  metaEl.innerHTML = badgesHtml + `<div class="meta">${escapeHtml(metaLine)}</div>`;
+  answerEl.textContent = answer;
+  rawEl.textContent = raw ? JSON.stringify(raw, null, 2) : "";
+  resultPanel.classList.remove("hidden");
+}
+
+function loadHistory() {
+  try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || []; } catch (e) { return []; }
+}
+
+function storeHistory(items) {
+  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(items)); } catch (e) {}
+}
+
+function addHistory(entry) {
+  const items = loadHistory();
+  items.unshift(entry);
+  storeHistory(items.slice(0, HISTORY_LIMIT));
+  renderHistory();
+}
+
+function renderHistory() {
+  const items = loadHistory();
+  historyPanel.classList.toggle("hidden", items.length === 0);
+  historyEl.innerHTML = "";
+  items.forEach(item => {
+    const div = document.createElement("div");
+    div.className = "hist-item";
+    div.title = "Показать результат";
+    const head = document.createElement("div");
+    head.className = "hist-head";
+    head.textContent = new Date(item.ts).toLocaleString("ru-RU")
+      + " · " + (item.mode === "auto" ? "авто" : "ручной")
+      + " · " + item.provider;
+    const text = document.createElement("div");
+    text.className = "hist-text";
+    text.textContent = item.prompt;
+    div.appendChild(head);
+    div.appendChild(text);
+    div.addEventListener("click", () => restoreHistory(item));
+    historyEl.appendChild(div);
+  });
+}
+
+function restoreHistory(item) {
+  modeEl.value = item.mode;
+  providerField.classList.toggle("hidden", item.mode !== "manual");
+  if (item.mode === "manual") {
+    const opt = [...providerEl.options].find(o => o.value === item.provider);
+    if (opt) providerEl.value = item.provider;
+  }
+  renderCaps();
+  systemEl.value = item.system || "";
+  promptEl.value = item.prompt;
+  maxTokensEl.value = item.maxTokens;
+  showResult({ badgesHtml: item.badges, metaLine: item.metaLine, answer: item.answer, raw: item.raw });
+  window.scrollTo({ top: resultPanel.offsetTop - 20, behavior: "smooth" });
+}
+
+clearBtn.addEventListener("click", () => {
+  systemEl.value = "";
+  promptEl.value = "";
+  metaEl.innerHTML = "";
+  answerEl.textContent = "";
+  rawEl.textContent = "";
+  resultPanel.classList.add("hidden");
+});
+
+promptEl.addEventListener("keydown", e => {
+  if (e.ctrlKey && e.key === "Enter") {
+    e.preventDefault();
+    sendBtn.click();
+  }
+});
+
+sendBtn.addEventListener("click", async () => {
+  const prompt = promptEl.value.trim();
+  if (!prompt) return;
+  const system = systemEl.value.trim();
+  const maxTokens = parseInt(maxTokensEl.value, 10) || 256;
+
+  if (!apiBase) {
+    const ok = await detectApi();
+    apiWarn.classList.toggle("hidden", ok);
+    if (!ok) return;
+  }
+
+  sendBtn.disabled = true;
+  resultPanel.classList.remove("hidden");
+  metaEl.innerHTML = `<div class="meta">Ждём ответа...</div>`;
+  answerEl.textContent = "";
+  rawEl.textContent = "";
+
+  const started = performance.now();
+  try {
+    const messages = [];
+    if (system) messages.push({ role: "system", content: system });
+    messages.push({ role: "user", content: prompt });
+
+    let url, body;
+    if (modeEl.value === "auto") {
+      url = "/generate/auto";
+      body = { messages, max_output_tokens: maxTokens };
+    } else {
+      const m = currentModel();
+      if (!m) {
+        metaEl.innerHTML = `<span class="badge bad">Модели не загружены</span>`;
+        return;
+      }
+      url = "/generate?provider=" + encodeURIComponent(m.provider);
+      body = { model: m.model, messages, max_output_tokens: maxTokens };
+    }
+
+    const res = await fetch(apiBase + url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const rawText = await res.text();
+    let data = null;
+    try { data = JSON.parse(rawText); } catch (e) {}
+    const ms = Math.round(performance.now() - started);
+
+    if (!res.ok || data === null) {
+      const err = data ? (data.detail || data) : rawText;
+      metaEl.innerHTML = `<span class="badge bad">Ошибка ${res.status}</span>`;
+      answerEl.textContent = typeof err === "string" ? err : JSON.stringify(err, null, 2);
+      rawEl.textContent = data ? JSON.stringify(data, null, 2) : rawText;
+      return;
+    }
+
+    let badges, metaLine, answer, providerLabel;
+    if (modeEl.value === "auto") {
+      const attempts = (data.attempts || [])
+        .map(a => badge(a.provider + ": " + a.status, a.status === "completed" ? "ok" : "bad"))
+        .join("");
+      badges = badge(data.selected_provider, "ok") + badge(data.route_version, "dim") + attempts;
+      metaLine = `модель: ${data.result.model} · токены: ${data.result.usage.total_tokens} · finish: ${data.result.finish_reason} · ${ms} мс`;
+      answer = data.result.text;
+      providerLabel = data.selected_provider;
+    } else {
+      badges = badge(data.provider, "ok");
+      metaLine = `модель: ${data.model} · токены: ${data.usage.total_tokens} · finish: ${data.finish_reason} · ${ms} мс`;
+      answer = data.text;
+      providerLabel = data.provider;
+    }
+
+    showResult({ badgesHtml: badges, metaLine, answer, raw: data });
+    addHistory({
+      ts: Date.now(),
+      mode: modeEl.value,
+      provider: providerLabel,
+      prompt,
+      system,
+      maxTokens,
+      badges,
+      metaLine,
+      answer,
+      raw: data,
+    });
+  } catch (err) {
+    metaEl.innerHTML = `<span class="badge bad">Сетевая ошибка</span>`;
+    answerEl.textContent = String(err);
+  } finally {
+    sendBtn.disabled = false;
+  }
+});
+
+loadModels();
+renderHistory();
+</script>
+</body>
+</html>

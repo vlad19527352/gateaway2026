@@ -26,15 +26,16 @@ from app.gateway.service import ModelGateway
 from app.providers.anthropic_provider import AnthropicProvider
 from app.providers.ollama_provider import OllamaProvider
 from app.providers.openai_provider import OpenAIProvider
+from app.providers.vllm_provider import VLLMProvider
 
-
-ProviderName = Literal["openai", "anthropic", "ollama"]
+ProviderName = Literal["openai", "anthropic", "ollama", "vllm"]
 
 settings = load_settings()
 model_registry = build_model_registry(
     openai_model=settings.openai_model,
     anthropic_model=settings.anthropic_model,
     ollama_model=settings.ollama_model,
+    vllm_model=settings.vllm_model,
 )
 
 gateways: dict[str, ModelGateway] = {
@@ -64,6 +65,17 @@ gateways: dict[str, ModelGateway] = {
             )
         ),
         capabilities=model_registry["ollama"],
+    ),
+    "vllm": ModelGateway(
+        VLLMProvider(
+            AsyncOpenAI(
+                api_key=settings.vllm_api_key,
+                base_url=settings.vllm_base_url,
+                timeout=120.0,
+                max_retries=0,
+            )
+        ),
+        capabilities=model_registry["vllm"],
     ),
 }
 
@@ -98,17 +110,8 @@ async def generate(
     request: GenerationRequest,
     provider: ProviderName = Query(...),
 ) -> GenerationResult:
-    gateway = gateways.get(provider)
-    if gateway is None:  # Провайдер не настроен в .env — понятная ошибка вместо KeyError
-        raise HTTPException(
-            status_code=400,
-            detail={
-                "message": f"Поставщик {provider} не настроен в Model Gateway",
-                "retryable": False,
-            },
-        )
     try:
-        return await gateway.generate(request)
+        return await gateways[provider].generate(request)
     except UnsupportedModelError as error:
         raise provider_http_error(error, 400) from error
     except ProviderRequestError as error:

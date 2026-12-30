@@ -278,13 +278,6 @@
   <div class="cards">
     <div class="card">
       <div class="num">Шаг 1</div>
-      <h4>Проект перенесён в stepic26</h4>
-      <p>Из домашней папки перенесены <code class="inline">app/</code>, <code class="inline">.env</code>,
-        <code class="inline">.env.example</code>, <code class="inline">.gitignore</code>,
-        <code class="inline">.venv</code>. В скриптах активации venv поправлены пути.</p>
-    </div>
-    <div class="card">
-      <div class="num">Шаг 2</div>
       <h4>Зависимости установлены</h4>
       <p><code class="inline">fastapi</code>, <code class="inline">uvicorn[standard]</code>,
         <code class="inline">pydantic</code>, <code class="inline">python-dotenv</code>,
@@ -292,28 +285,28 @@
         <code class="inline">.venv</code> проекта.</p>
     </div>
     <div class="card">
-      <div class="num">Шаг 3</div>
+      <div class="num">Шаг 2</div>
       <h4>Общий контракт и адаптеры</h4>
       <p>Pydantic-модели <code class="inline">GenerationRequest</code> / <code class="inline">GenerationResult</code>,
         иерархия ошибок <code class="inline">GatewayError</code>, протокол
         <code class="inline">LLMProvider</code>, два адаптера и <code class="inline">ModelGateway</code>.</p>
     </div>
     <div class="card">
-      <div class="num">Шаг 4</div>
+      <div class="num">Шаг 3</div>
       <h4>HTTP-слой генерации</h4>
       <p>Новый модуль <code class="inline">app/api/routes/generation.py</code>: создание клиентов,
         словарь <code class="inline">gateways</code>, обработка ошибок и маршрут
         <code class="inline">POST /generate?provider=...</code>.</p>
     </div>
     <div class="card">
-      <div class="num">Шаг 5</div>
+      <div class="num">Шаг 4</div>
       <h4>Подключение и проверка</h4>
       <p><code class="inline">main.py</code> подключает роутеры. Проверены OpenAI-путь,
         Anthropic-путь, ошибка 422 на неизвестного провайдера и маршрут
         <code class="inline">/generate</code>.</p>
     </div>
     <div class="card">
-      <div class="num">Шаг 6</div>
+      <div class="num">Шаг 5</div>
       <h4>Модели с открытыми весами</h4>
       <p>Добавлен провайдер <code class="inline">ollama</code> (qwen3:0.6b, нативный
         <code class="inline">/api/chat</code>, <code class="inline">think: false</code>):
@@ -322,7 +315,7 @@
         <code class="inline">artifacts/model-comparison-v2.json</code>.</p>
     </div>
     <div class="card">
-      <div class="num">Шаг 7</div>
+      <div class="num">Шаг 6</div>
       <h4>vLLM на GPU</h4>
       <p>Добавлен провайдер <code class="inline">vllm</code> (<code class="inline">VLLMProvider</code>,
         OpenAI-совместимый <code class="inline">/v1/chat/completions</code>, <code class="inline">temperature: 0</code>,
@@ -330,7 +323,7 @@
         <code class="inline">VLLM_MODEL</code>, <code class="inline">VLLM_BASE_URL</code>.</p>
     </div>
     <div class="card">
-      <div class="num">Шаг 8</div>
+      <div class="num">Шаг 7</div>
       <h4>Единое приложение: схема и стенд</h4>
       <p><code class="inline">GET /</code> отдаёт оболочку с вкладками «Схема | Стенд»
         (<code class="inline">docs/index.html</code>). Схема — эта страница
@@ -338,7 +331,7 @@
         выбор провайдера или авто-маршрутизации, system-сообщение, история запросов.</p>
     </div>
     <div class="card">
-      <div class="num">Шаг 9</div>
+      <div class="num">Шаг 8</div>
       <h4>Публикация на GitHub Pages</h4>
       <p>Те же страницы лежат в <code class="inline">docs/</code> и публикуются как статика:
         <a href="https://vlad19527352.github.io/gateaway2026/">vlad19527352.github.io/gateaway2026</a>.

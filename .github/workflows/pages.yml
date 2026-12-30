@@ -14,8 +14,8 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
-  cancel-in-progress: true
+  group: deploy-docs-pages
+  cancel-in-progress: false
 
 jobs:
   deploy:

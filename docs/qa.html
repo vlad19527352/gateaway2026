@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Вопросы и ответы — сравнение развёртываний</title>
+<style>
+  :root {
+    --bg: #16233a;
+    --panel: #1d2d47;
+    --panel-2: #243654;
+    --border: #3a4f74;
+    --text: #e8eef7;
+    --muted: #a3b3c9;
+    --accent: #38bdf8;
+    --ok: #4ade80;
+    --bad: #f87171;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    line-height: 1.55;
+    padding: 24px 20px 64px;
+  }
+  .wrap { max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: -0.3px; }
+  .lead { color: var(--muted); margin: 0 0 24px; font-size: 15px; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 20px;
+    margin-bottom: 16px;
+  }
+  .num {
+    display: inline-block;
+    min-width: 26px;
+    height: 26px;
+    line-height: 26px;
+    text-align: center;
+    border-radius: 8px;
+    background: var(--panel-2);
+    color: var(--accent);
+    font-weight: 700;
+    font-size: 13px;
+    margin-right: 8px;
+    vertical-align: 2px;
+  }
+  .question { font-size: 16.5px; font-weight: 600; margin: 0 0 12px; }
+  .question .extra {
+    display: block;
+    font-weight: 400;
+    font-size: 14px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+  ul { list-style: none; padding: 0; margin: 0 0 12px; }
+  li {
+    padding: 7px 12px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    margin-bottom: 4px;
+    font-size: 14.5px;
+  }
+  li.right {
+    background: rgba(74, 222, 128, 0.12);
+    border-color: rgba(74, 222, 128, 0.45);
+    color: #d8fbe4;
+  }
+  li.right::before { content: "✓ "; color: var(--ok); font-weight: 700; }
+  li.wrong { color: var(--muted); }
+  li.wrong::before { content: "— "; }
+  .why {
+    font-size: 14px;
+    color: var(--muted);
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+    margin: 0;
+  }
+  .why strong { color: var(--text); }
+  code {
+    background: var(--panel-2);
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-size: 13px;
+    font-family: Consolas, "Courier New", monospace;
+  }
+  .note {
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 24px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Вопросы и ответы</h1>
+  <p class="lead">Справочник по сравнениям развёртываний: зачем применять порог качества,
+  как читать метрики при параллельной нагрузке, что значат пустые цены и как
+  устроен порядок предварительной проверки.</p>
+
+  <div class="card">
+    <p class="question"><span class="num">1</span>Почему нельзя напрямую сравнить задержку из старого отчёта
+    по Ollama с задержкой из отдельного запуска внешнего API?</p>
+    <ul>
+      <li class="right">Запуски использовали разные пути, параметры и условия</li>
+      <li class="wrong">Время ответа у всех моделей всегда одинаково</li>
+      <li class="wrong">Локальная модель не возвращает токены</li>
+      <li class="wrong">Разница объясняется только количеством файлов модели</li>
+      <li class="wrong">Внешний API нельзя измерить через HTTP</li>
+    </ul>
+    <p class="why"><strong>Почему:</strong> задержка зависит от пути запроса
+    (локальный Ollama напрямую против внешнего API через шлюз и ProxyAPI),
+    от параметров генерации (<code>num_ctx</code>, <code>num_predict</code>,
+    <code>max_output_tokens</code>) и от условий момента измерения — прогретой
+    модели, сети, параллельности. Поэтому единый сценарий измеряет всех
+    кандидатов в одном прогоне и фиксирует отпечатки промпта, датасета и окружения.</p>
+  </div>
+
+  <div class="card">
+    <p class="question"><span class="num">2</span>Сначала примените заранее установленный порог
+    к каждой серии, а затем сравнивайте скорость и расходы. Какие модели попадут
+    в сравнение?</p>
+    <ul>
+      <li class="right">Только внешняя модель</li>
+      <li class="wrong">Обе модели</li>
+      <li class="wrong">Только локальная модель</li>
+      <li class="wrong">Любая модель с меньшей задержкой</li>
+      <li class="wrong">Нельзя проверить без цены токенов</li>
+    </ul>
+    <p class="why"><strong>Почему:</strong> порог <code>MINIMUM_ACCURACY = 0.875</code>
+    применяется к каждой серии отдельно, и в отчёте кандидат получает
+    <code>eligible_by_quality</code> только при выполнении порога в обеих сериях.
+    Локальная Ollama даёт точность 0.625 (5 из 8) и порог не проходит,
+    внешняя модель — 1.0. Сравнивать скорость и расходы можно лишь среди
+    прошедших порог.</p>
+  </div>
+
+  <div class="card">
+    <p class="question"><span class="num">3</span>При увеличении числа одновременных запросов
+    средняя задержка одного ответа выросла с 50 до 137 мс, но вся серия из восьми
+    запросов закончилась быстрее. Какие выводы следуют из этих измерений?</p>
+    <ul>
+      <li class="right">Нужно учитывать и задержку клиента, и пропускную способность</li>
+      <li class="right">Отдельный клиент в среднем ждал дольше</li>
+      <li class="right">Вся группа запросов была обработана быстрее</li>
+      <li class="wrong">Точность ответов выросла вместе с нагрузкой</li>
+      <li class="wrong">Каждый запрос стал быстрее из-за параллельности</li>
+    </ul>
+    <p class="why"><strong>Почему:</strong> конкуренция за ресурс увеличивает время
+    ответа на один запрос, но перекрытие запросов сокращает общее время серии.
+    Поэтому в отчёте смотрят и <code>average_latency_ms</code> с
+    <code>p95_latency_ms</code>, и <code>wall_seconds</code> с
+    <code>requests_per_second</code>. Точность от нагрузки не зависит.</p>
+  </div>
+
+  <div class="card">
+    <p class="question"><span class="num">4</span>В отчёте для Ollama и vLLM нет расчётной цены
+    за токены. Как понимать это значение?</p>
+    <ul>
+      <li class="right">Тарифа API нет, но оборудование и сопряжённые расходы существуют</li>
+      <li class="wrong">Локальная и серверная генерация полностью бесплатны</li>
+      <li class="wrong">Их задержку нельзя измерить</li>
+      <li class="wrong">Их ответы нельзя оценивать по качеству</li>
+      <li class="wrong">Внешний API тоже перестал тарифицироваться</li>
+    </ul>
+    <p class="why"><strong>Почему:</strong> <code>estimate_cost()</code> возвращает
+    <code>None</code>, если точного названия модели нет в снимке тарифов ProxyAPI.
+    Это значит «по токенам не рассчитывается», а не «ноль». Расходы у таких
+    кандидатов другие по природе и описаны в поле <code>cost_model</code>:
+    собственное оборудование и электроэнергия для Ollama, временная учебная
+    среда Colab для vLLM.</p>
+  </div>
+
+  <div class="card">
+    <p class="question"><span class="num">5</span>Какие свойства размещения нужно учитывать
+    вместе с измеренными качеством и скоростью?</p>
+    <ul>
+      <li class="right">Кто оплачивает и обслуживает оборудование</li>
+      <li class="right">Где обрабатываются данные пользователя</li>
+      <li class="right">Насколько доступна среда выполнения</li>
+      <li class="wrong">Только число параметров модели</li>
+      <li class="wrong">Только длину полученного ответа</li>
+    </ul>
+    <p class="why"><strong>Почему:</strong> это поля профиля размещения из
+    <code>evals/deployment-profiles-v1.json</code>: <code>cost_model</code> и
+    <code>hardware</code> — кто платит и обслуживает; <code>data_boundary</code> —
+    где проходит граница данных (компьютер разработчика, внешний сервис,
+    HTTPS-туннель Colab); <code>availability</code> — известные зависимости
+    среды. Число параметров и длина ответа свойствами размещения не являются.</p>
+  </div>
+
+  <div class="card">
+    <p class="question"><span class="num">6</span>Перед измеряемыми сериями сценарий отправляет
+    по одному проверочному запросу к vLLM, Ollama и внешнему API. Почему платный
+    внешний путь проверяют последним, а измерение начинают только после успеха всех трёх?</p>
+    <ul>
+      <li class="right">Чтобы не оплачивать полную серию, если одна из сред уже недоступна</li>
+      <li class="wrong">Чтобы сравнивать модели на разных наборах при сбое</li>
+      <li class="wrong">Чтобы проверочные запросы вошли в показатели качества</li>
+      <li class="wrong">Чтобы исключить внешний API из итогового отчёта</li>
+      <li class="wrong">Чтобы временный сервер автоматически стал постоянным</li>
+    </ul>
+    <p class="why"><strong>Почему:</strong> <code>preflight()</code> идёт в порядке
+    <code>TARGET_PROVIDERS = ("vllm", "ollama", "openai")</code>: сначала
+    проверяется временный туннель Colab, затем локальная Ollama и только потом
+    платный внешний API. При недоступности любой среды сценарий останавливается
+    до измеряемых серий и не тратит деньги на 16 обращений к OpenAI.
+    Проверочные запросы в <code>observations</code> не попадают, но одно
+    обращение к внешней модели всё равно может тарифицироваться.</p>
+  </div>
+
+  <p class="note">Источник: отчёты <code>artifacts/model-comparison-v2.json</code>
+  и <code>artifacts/local-quantization-comparison-v1.json</code>, сценарий
+  <code>scripts/compare_deployments.py</code>, профили
+  <code>evals/deployment-profiles-v1.json</code>.</p>
+</div>
+</body>
+</html>

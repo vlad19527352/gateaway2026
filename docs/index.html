@@ -87,6 +87,7 @@
     <nav class="tabs" role="tablist">
       <button class="tab active" id="tab-schema" role="tab" aria-selected="true" data-tab="schema">Схема</button>
       <button class="tab" id="tab-stand" role="tab" aria-selected="false" data-tab="stand">Стенд</button>
+      <button class="tab" id="tab-qa" role="tab" aria-selected="false" data-tab="qa">Вопросы</button>
     </nav>
     <div class="links" id="links">
       <a href="/docs" target="_blank" rel="noopener">Swagger /docs</a>
@@ -96,11 +97,13 @@
 
   <iframe class="frame" id="frame-schema" src="schema.html" title="Схема проекта"></iframe>
   <iframe class="frame hidden" id="frame-stand" src="playground.html" title="Стенд запросов"></iframe>
+  <iframe class="frame hidden" id="frame-qa" src="qa.html" title="Вопросы и ответы"></iframe>
 
 <script>
 const tabs = {
   schema: { tab: document.getElementById("tab-schema"), frame: document.getElementById("frame-schema") },
-  stand:  { tab: document.getElementById("tab-stand"),  frame: document.getElementById("frame-stand") }
+  stand:  { tab: document.getElementById("tab-stand"),  frame: document.getElementById("frame-stand") },
+  qa:     { tab: document.getElementById("tab-qa"),     frame: document.getElementById("frame-qa") }
 };
 
 // Ссылки на Swagger и /health имеют смысл только когда страницу отдаёт сам FastAPI
@@ -118,7 +121,11 @@ function activate(name) {
     item.frame.classList.toggle("hidden", !on);
   });
   if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
-  document.title = "Model Gateway — " + (name === "schema" ? "схема проекта" : "стенд запросов");
+  document.title = "Model Gateway — " + ({
+    schema: "схема проекта",
+    stand: "стенд запросов",
+    qa: "вопросы и ответы"
+  }[name] || "схема проекта");
 }
 
 Object.entries(tabs).forEach(([key, item]) => {
